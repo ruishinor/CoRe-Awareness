@@ -1,0 +1,6 @@
+{
+  "name": "CivOp - Civilian Situational Awareness & COP",
+  "description": "Lightweight, offline-first Situational Awareness (SA) and Common Operating Picture (COP) for NGO disaster relief and SAR responders, with complete Android Kotlin & OSMDroid scaffold.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

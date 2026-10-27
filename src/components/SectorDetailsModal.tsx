@@ -1,0 +1,153 @@
+import React from 'react';
+import { OperationalSector } from '../types/cop';
+import { Shield, Users, CheckCircle2, AlertCircle, Compass, X } from 'lucide-react';
+
+interface SectorDetailsModalProps {
+  sector: OperationalSector;
+  onClose: () => void;
+  onUpdateStatus: (sectorId: string, newStatus: 'cleared' | 'in_progress' | 'unsearched') => void;
+  onRouteToSector: (sector: OperationalSector) => void;
+}
+
+export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
+  sector,
+  onClose,
+  onUpdateStatus,
+  onRouteToSector,
+}) => {
+  const getStatusBadge = (status: OperationalSector['status']) => {
+    switch (status) {
+      case 'cleared':
+        return (
+          <span className="flex items-center gap-1 text-emerald-400 bg-emerald-950/80 border border-emerald-700 px-2 py-0.5 rounded text-xs font-mono font-bold">
+            <CheckCircle2 className="w-3.5 h-3.5" /> CLEARED
+          </span>
+        );
+      case 'in_progress':
+        return (
+          <span className="flex items-center gap-1 text-amber-400 bg-amber-950/80 border border-amber-700 px-2 py-0.5 rounded text-xs font-mono font-bold">
+            <AlertCircle className="w-3.5 h-3.5" /> IN PROGRESS
+          </span>
+        );
+      case 'unsearched':
+        return (
+          <span className="flex items-center gap-1 text-red-400 bg-red-950/80 border border-red-700 px-2 py-0.5 rounded text-xs font-mono font-bold">
+            <AlertCircle className="w-3.5 h-3.5" /> UNSEARCHED
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div 
+        className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl p-5 flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400">
+              <Shield className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-bold text-base text-zinc-100">{sector.name}</h3>
+              <p className="text-xs text-zinc-400">Operational GeoJSON Boundary</p>
+            </div>
+          </div>
+          <button 
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Status & Assignment */}
+        <div className="mt-4 bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-zinc-400 uppercase font-mono">Operational Status</span>
+            {getStatusBadge(sector.status)}
+          </div>
+
+          <div className="flex items-center justify-between text-xs border-t border-zinc-800/80 pt-2">
+            <span className="text-zinc-400 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-zinc-500" /> Assigned Unit
+            </span>
+            <span className="font-mono text-zinc-200 font-semibold">{sector.assignedTeam}</span>
+          </div>
+
+          <div className="flex items-center justify-between text-xs border-t border-zinc-800/80 pt-2">
+            <span className="text-zinc-400">Search Grid Area</span>
+            <span className="font-mono text-zinc-200 font-semibold">{sector.areaKm2} km²</span>
+          </div>
+        </div>
+
+        {/* Operational Notes */}
+        <div className="mt-3 bg-zinc-950 p-3 rounded-xl border border-zinc-800">
+          <div className="text-[10px] uppercase font-mono text-zinc-500 mb-1">Field Intelligence</div>
+          <p className="text-xs text-zinc-300 leading-relaxed font-sans">{sector.notes}</p>
+        </div>
+
+        {/* Status Update Quick Toggles */}
+        <div className="mt-4">
+          <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider block mb-2">
+            Update Sector Status (Syncs via MQTT)
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              onClick={() => onUpdateStatus(sector.id, 'cleared')}
+              className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
+                sector.status === 'cleared'
+                  ? 'bg-emerald-600 text-white border-emerald-400'
+                  : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+              }`}
+            >
+              ✓ Cleared
+            </button>
+            <button
+              onClick={() => onUpdateStatus(sector.id, 'in_progress')}
+              className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
+                sector.status === 'in_progress'
+                  ? 'bg-amber-600 text-zinc-950 border-amber-400'
+                  : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+              }`}
+            >
+              ⏳ Active
+            </button>
+            <button
+              onClick={() => onUpdateStatus(sector.id, 'unsearched')}
+              className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
+                sector.status === 'unsearched'
+                  ? 'bg-red-600 text-white border-red-400'
+                  : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+              }`}
+            >
+              ⚠ Unsearched
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Action */}
+        <div className="mt-5 pt-3 border-t border-zinc-800 flex items-center gap-2">
+          <button
+            onClick={() => {
+              onRouteToSector(sector);
+              onClose();
+            }}
+            className="flex-1 min-h-[44px] bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-md"
+          >
+            <Compass className="w-4 h-4" />
+            <span>Plot Route to Sector Center</span>
+          </button>
+          <button
+            onClick={onClose}
+            className="min-h-[44px] px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold transition-colors"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

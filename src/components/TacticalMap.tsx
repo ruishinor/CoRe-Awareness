@@ -1,0 +1,550 @@
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import { 
+  MapMarker, 
+  PeerLocation, 
+  OperationalSector, 
+  CalculatedRoute, 
+  MapTileMode 
+} from '../types/cop';
+import { formatCoordinates, toSimulatedMGRS } from '../utils/geoUtils';
+
+interface TacticalMapProps {
+  userLocation: { lat: number; lng: number; altitude: number; accuracy: number };
+  peers: PeerLocation[];
+  markers: MapMarker[];
+  sectors: OperationalSector[];
+  activeRoute: CalculatedRoute | null;
+  tileMode: MapTileMode;
+  isCompassMode: boolean;
+  compassHeading: number;
+  isSosActive: boolean;
+  centerTrigger?: number;
+  onMapClickOrLongPress: (lat: number, lng: number) => void;
+  onSelectMarker: (marker: MapMarker) => void;
+  onSelectSector: (sector: OperationalSector) => void;
+  onDeleteMarker: (id: string) => void;
+  onRouteToMarker: (marker: MapMarker) => void;
+}
+
+export const TacticalMap: React.FC<TacticalMapProps> = ({
+  userLocation,
+  peers,
+  markers,
+  sectors,
+  activeRoute,
+  tileMode,
+  isCompassMode,
+  compassHeading,
+  isSosActive,
+  centerTrigger,
+  onMapClickOrLongPress,
+  onSelectMarker,
+  onSelectSector,
+  onDeleteMarker,
+  onRouteToMarker,
+}) => {
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  
+  // Independent layer groups to prevent popup destruction during periodic BFT updates
+  const sectorsGroupRef = useRef<L.LayerGroup | null>(null);
+  const routeGroupRef = useRef<L.LayerGroup | null>(null);
+  const peersGroupRef = useRef<L.LayerGroup | null>(null);
+  const markersGroupRef = useRef<L.LayerGroup | null>(null);
+
+  const userMarkerRef = useRef<L.Marker | null>(null);
+  const accuracyCircleRef = useRef<L.Circle | null>(null);
+
+  // Initialize Map
+  useEffect(() => {
+    if (!mapContainerRef.current || mapInstanceRef.current) return;
+
+    const map = L.map(mapContainerRef.current, {
+      center: [userLocation.lat, userLocation.lng],
+      zoom: 15,
+      zoomControl: false,
+      attributionControl: false,
+    });
+
+    // Custom tactical dark zoom control on bottom left
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+    // Initial tile layer
+    const tileUrl = getTileUrl(tileMode);
+    const tileLayer = L.tileLayer(tileUrl, {
+      maxZoom: 19,
+      className: tileMode === 'dark' ? 'tactical-dark-tiles' : '',
+    }).addTo(map);
+
+    tileLayerRef.current = tileLayer;
+
+    // Create separate layer groups in correct z-stack order
+    sectorsGroupRef.current = L.layerGroup().addTo(map);
+    routeGroupRef.current = L.layerGroup().addTo(map);
+    markersGroupRef.current = L.layerGroup().addTo(map);
+    peersGroupRef.current = L.layerGroup().addTo(map);
+
+    mapInstanceRef.current = map;
+
+    // Handle map click / long-press simulation
+    let pressTimer: number | null = null;
+    let isLongPress = false;
+
+    map.on('mousedown', (e: L.LeafletMouseEvent) => {
+      isLongPress = false;
+      pressTimer = window.setTimeout(() => {
+        isLongPress = true;
+        onMapClickOrLongPress(e.latlng.lat, e.latlng.lng);
+      }, 500);
+    });
+
+    map.on('touchstart', (e: L.LeafletEvent) => {
+      isLongPress = false;
+      const mouseEvt = e as unknown as L.LeafletMouseEvent;
+      if (mouseEvt.latlng) {
+        pressTimer = window.setTimeout(() => {
+          isLongPress = true;
+          onMapClickOrLongPress(mouseEvt.latlng.lat, mouseEvt.latlng.lng);
+        }, 500);
+      }
+    });
+
+    map.on('mouseup', () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    });
+
+    map.on('touchend', () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    });
+
+    map.on('contextmenu', (e: L.LeafletMouseEvent) => {
+      onMapClickOrLongPress(e.latlng.lat, e.latlng.lng);
+    });
+
+    return () => {
+      map.remove();
+      mapInstanceRef.current = null;
+    };
+  }, []);
+
+  // Update Tile Layer when tileMode changes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !tileLayerRef.current) return;
+    mapInstanceRef.current.removeLayer(tileLayerRef.current);
+
+    const newUrl = getTileUrl(tileMode);
+    const newLayer = L.tileLayer(newUrl, {
+      maxZoom: 19,
+      className: tileMode === 'dark' ? 'tactical-dark-tiles' : '',
+    }).addTo(mapInstanceRef.current);
+
+    tileLayerRef.current = newLayer;
+  }, [tileMode]);
+
+  // Handle Center Map on User trigger
+  useEffect(() => {
+    if (!mapInstanceRef.current || !centerTrigger) return;
+    mapInstanceRef.current.flyTo([userLocation.lat, userLocation.lng], 15, {
+      duration: 0.75,
+      easeLinearity: 0.25,
+    });
+  }, [centerTrigger]);
+
+  // Update User Marker & Accuracy Circle
+  useEffect(() => {
+    if (!mapInstanceRef.current) return;
+
+    const map = mapInstanceRef.current;
+    const userLatLng = L.latLng(userLocation.lat, userLocation.lng);
+
+    // Update accuracy halo
+    if (!accuracyCircleRef.current) {
+      accuracyCircleRef.current = L.circle(userLatLng, {
+        radius: userLocation.accuracy,
+        color: isSosActive ? '#ef4444' : '#38bdf8',
+        fillColor: isSosActive ? '#ef4444' : '#38bdf8',
+        fillOpacity: 0.15,
+        weight: 1.5,
+        dashArray: '4, 4',
+      }).addTo(map);
+    } else {
+      accuracyCircleRef.current.setLatLng(userLatLng);
+      accuracyCircleRef.current.setRadius(userLocation.accuracy);
+      accuracyCircleRef.current.setStyle({
+        color: isSosActive ? '#ef4444' : '#38bdf8',
+        fillColor: isSosActive ? '#ef4444' : '#38bdf8',
+      });
+    }
+
+    // Update user icon
+    const userHtml = `
+      <div class="relative flex items-center justify-center">
+        ${isSosActive ? '<span class="absolute w-12 h-12 rounded-full bg-red-600/50 animate-ping"></span>' : '<span class="absolute w-8 h-8 rounded-full bg-sky-500/30 animate-pulse"></span>'}
+        <div class="w-8 h-8 rounded-full ${isSosActive ? 'bg-red-600 border-2 border-white' : 'bg-sky-500 border-2 border-white'} shadow-lg flex items-center justify-center text-white font-bold text-[10px]">
+          ▲
+        </div>
+        <div class="absolute -bottom-5 whitespace-nowrap bg-zinc-950/90 border border-zinc-700 text-zinc-100 px-1.5 py-0.5 rounded text-[10px] font-mono shadow-sm">
+          ALPHA-1 (Me)
+        </div>
+      </div>
+    `;
+
+    const userIcon = L.divIcon({
+      html: userHtml,
+      className: 'user-bft-marker',
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+    });
+
+    if (!userMarkerRef.current) {
+      userMarkerRef.current = L.marker(userLatLng, { icon: userIcon, zIndexOffset: 1000 }).addTo(map);
+    } else {
+      userMarkerRef.current.setLatLng(userLatLng);
+      userMarkerRef.current.setIcon(userIcon);
+    }
+  }, [userLocation, isSosActive]);
+
+  // 1. Render Operational Sectors (GeoJSON style polygons) - only re-renders when sectors change
+  useEffect(() => {
+    if (!mapInstanceRef.current || !sectorsGroupRef.current) return;
+    const group = sectorsGroupRef.current;
+    group.clearLayers();
+
+    sectors.forEach((sec) => {
+      const color =
+        sec.status === 'cleared'
+          ? '#22c55e'
+          : sec.status === 'in_progress'
+          ? '#eab308'
+          : '#ef4444';
+
+      const polygon = L.polygon(sec.coordinates, {
+        color: color,
+        fillColor: color,
+        fillOpacity: 0.22,
+        weight: 2.5,
+        dashArray: sec.status === 'unsearched' ? '6, 6' : undefined,
+      });
+
+      polygon.on('click', () => {
+        onSelectSector(sec);
+      });
+
+      polygon.bindTooltip(
+        `<div class="font-mono text-xs font-bold text-zinc-100">${sec.name}</div>
+         <div class="text-[10px] uppercase text-zinc-400">Status: <span style="color:${color}">${sec.status.replace('_', ' ')}</span></div>`,
+        { sticky: true, className: 'tactical-tooltip' }
+      );
+
+      group.addLayer(polygon);
+    });
+  }, [sectors, onSelectSector]);
+
+  // 2. Render Calculated Active Route - auto-fits bounds when route changes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !routeGroupRef.current) return;
+    const group = routeGroupRef.current;
+    group.clearLayers();
+
+    if (activeRoute && activeRoute.points.length > 0) {
+      const routeLine = L.polyline(activeRoute.points, {
+        color: '#0284c7',
+        weight: 5,
+        opacity: 0.9,
+        lineCap: 'round',
+      });
+
+      routeLine.bindTooltip(
+        `Route: ${(activeRoute.distanceMeters / 1000).toFixed(2)} km (~${activeRoute.durationMinutes} min)`,
+        { sticky: true, className: 'tactical-tooltip' }
+      );
+
+      group.addLayer(routeLine);
+
+      // Smoothly fit route bounds
+      try {
+        const bounds = routeLine.getBounds();
+        if (bounds.isValid()) {
+          mapInstanceRef.current.fitBounds(bounds, { padding: [60, 60], maxZoom: 16 });
+        }
+      } catch (err) {
+        // Ignored if map container not yet measured
+      }
+    }
+  }, [activeRoute]);
+
+  // 3. Render Remote Peers (Blue Force Tracking) - only updates peer group
+  useEffect(() => {
+    if (!mapInstanceRef.current || !peersGroupRef.current) return;
+    const group = peersGroupRef.current;
+    group.clearLayers();
+
+    peers.forEach((peer) => {
+      const isPeerSos = peer.isEmergency;
+
+      const peerHtml = `
+        <div class="relative flex flex-col items-center">
+          ${isPeerSos ? '<span class="absolute w-10 h-10 -top-1 rounded-full bg-red-600/60 animate-ping"></span>' : ''}
+          <div class="w-7 h-7 rounded-full bg-zinc-900 border-2 ${isPeerSos ? 'border-red-500 text-red-500' : 'border-sky-400 text-sky-400'} shadow-md flex items-center justify-center font-bold text-xs">
+            ${isPeerSos ? 'SOS' : '●'}
+          </div>
+          <div class="mt-1 bg-zinc-900/90 border border-zinc-700 text-zinc-200 px-1.5 py-0.5 rounded text-[9px] font-mono shadow whitespace-nowrap">
+            ${peer.callsign} [${peer.batteryLevel}%]
+          </div>
+        </div>
+      `;
+
+      const peerIcon = L.divIcon({
+        html: peerHtml,
+        className: 'peer-bft-marker',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+      });
+
+      const peerMarker = L.marker([peer.latitude, peer.longitude], { icon: peerIcon });
+      peerMarker.bindPopup(
+        `<div class="p-1 text-zinc-200 font-sans">
+          <div class="font-bold text-sm text-sky-400">${peer.callsign}</div>
+          <div class="text-xs text-zinc-400">${peer.role}</div>
+          <div class="mt-2 text-xs font-mono space-y-0.5 border-t border-zinc-700 pt-1">
+            <div>GPS: ${formatCoordinates(peer.latitude, peer.longitude)}</div>
+            <div>Grid: ${toSimulatedMGRS(peer.latitude, peer.longitude)}</div>
+            <div>Acc: ±${peer.accuracy}m | Alt: ${peer.altitude}m</div>
+            <div>Battery: ${peer.batteryLevel}% | Speed: ${peer.speedKmh ?? 0} km/h</div>
+          </div>
+        </div>`,
+        { className: 'tactical-popup' }
+      );
+
+      group.addLayer(peerMarker);
+    });
+  }, [peers]);
+
+  // 4. Render Shared Map Markers (Standard ICS) - only re-renders when markers change
+  useEffect(() => {
+    if (!mapInstanceRef.current || !markersGroupRef.current) return;
+    const group = markersGroupRef.current;
+    group.clearLayers();
+
+    markers.forEach((marker) => {
+      const config = getMarkerConfig(marker.type);
+      const isCritical = marker.type === 'HAZARD' || marker.type === 'VICTIM';
+
+      const markerHtml = `
+        <div class="relative flex flex-col items-center cursor-pointer group">
+          ${isCritical ? `<span class="absolute w-8 h-8 rounded-full ${config.glowColor} animate-ping"></span>` : ''}
+          <div class="w-8 h-8 rounded-lg ${config.bgColor} border-2 ${config.borderColor} shadow-lg flex items-center justify-center text-white text-base">
+            ${config.icon}
+          </div>
+          <div class="mt-0.5 bg-zinc-950/90 border border-zinc-800 text-zinc-200 px-1.5 py-0.2 rounded text-[9px] font-semibold tracking-wider whitespace-nowrap">
+            ${config.label}
+          </div>
+        </div>
+      `;
+
+      const icon = L.divIcon({
+        html: markerHtml,
+        className: 'cop-marker',
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+      });
+
+      const m = L.marker([marker.latitude, marker.longitude], { icon });
+
+      const popupContent = document.createElement('div');
+      popupContent.className = 'tactical-info-window font-sans text-xs';
+      popupContent.innerHTML = `
+        <div class="p-3 bg-zinc-900 border border-zinc-700 rounded-xl shadow-xl min-w-[210px] text-zinc-100">
+          <div class="flex items-center justify-between gap-2 border-b border-zinc-800 pb-1.5">
+            <span class="font-bold text-sm flex items-center gap-1.5" style="color: ${config.hexColor}">
+              <span>${config.icon}</span> ${config.label}
+            </span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">${marker.createdBy}</span>
+          </div>
+
+          <p class="mt-2 text-zinc-300 text-xs leading-relaxed">${marker.remarks || 'No remarks recorded.'}</p>
+
+          <div class="mt-2 text-[10px] font-mono text-zinc-400 space-y-0.5 bg-zinc-950/60 p-1.5 rounded">
+            <div>${formatCoordinates(marker.latitude, marker.longitude)}</div>
+            <div>${toSimulatedMGRS(marker.latitude, marker.longitude)}</div>
+          </div>
+
+          <div class="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-zinc-800">
+            <button id="btn-route-${marker.id}" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-medium py-1.5 px-2 rounded text-[11px] transition-colors flex items-center justify-center gap-1">
+              🧭 Navigate
+            </button>
+            <button id="btn-del-${marker.id}" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 py-1.5 px-2 rounded text-[11px] transition-colors">
+              ✕
+            </button>
+          </div>
+        </div>
+      `;
+
+      m.bindPopup(popupContent, {
+        className: 'tactical-bubble-popup',
+        maxWidth: 280,
+      });
+
+      m.on('popupopen', () => {
+        const routeBtn = document.getElementById(`btn-route-${marker.id}`);
+        const delBtn = document.getElementById(`btn-del-${marker.id}`);
+        if (routeBtn) {
+          routeBtn.onclick = () => {
+            onRouteToMarker(marker);
+            m.closePopup();
+          };
+        }
+        if (delBtn) {
+          delBtn.onclick = () => {
+            onDeleteMarker(marker.id);
+            m.closePopup();
+          };
+        }
+      });
+
+      group.addLayer(m);
+    });
+  }, [markers, onDeleteMarker, onRouteToMarker]);
+
+  return (
+    <div className="relative w-full h-full overflow-hidden">
+      <div 
+        ref={mapContainerRef} 
+        className="w-full h-full bg-zinc-950" 
+        style={{
+          transform: isCompassMode ? `rotate(${360 - compassHeading}deg)` : 'none',
+          transition: isCompassMode ? 'transform 0.15s ease-out' : 'none',
+        }}
+      />
+
+      {/* Crosshair indicator */}
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-10 opacity-30">
+        <div className="w-8 h-8 border border-zinc-400/50 rounded-full flex items-center justify-center">
+          <div className="w-1.5 h-1.5 bg-zinc-300 rounded-full" />
+        </div>
+      </div>
+
+      {/* Compass Rose Indicator */}
+      <div className="absolute top-3 left-3 z-[1000] pointer-events-none flex flex-col items-center">
+        <div 
+          className="w-11 h-11 rounded-full bg-zinc-950/85 backdrop-blur border border-zinc-700 shadow-lg flex items-center justify-center transition-transform"
+          style={{ transform: `rotate(${compassHeading}deg)` }}
+        >
+          <div className="flex flex-col items-center text-[10px] font-bold">
+            <span className="text-red-500">N</span>
+            <span className="text-zinc-600">|</span>
+          </div>
+        </div>
+        <span className="mt-1 text-[10px] font-mono text-zinc-400 bg-zinc-950/80 px-1.5 py-0.5 rounded border border-zinc-800">
+          {Math.round(compassHeading)}° {getCardinalDirection(compassHeading)}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+function getTileUrl(mode: MapTileMode): string {
+  switch (mode) {
+    case 'dark':
+      return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    case 'topo':
+      return 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+    case 'osm':
+      return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    case 'offline_cached':
+      return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    default:
+      return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  }
+}
+
+function getMarkerConfig(type: string) {
+  switch (type) {
+    case 'HAZARD':
+      return {
+        icon: '⚠️',
+        label: 'HAZARD',
+        bgColor: 'bg-amber-600',
+        borderColor: 'border-amber-400',
+        glowColor: 'bg-amber-600/50',
+        hexColor: '#f59e0b',
+      };
+    case 'VICTIM':
+      return {
+        icon: '👤',
+        label: 'VICTIM',
+        bgColor: 'bg-red-600',
+        borderColor: 'border-red-300',
+        glowColor: 'bg-red-600/60',
+        hexColor: '#ef4444',
+      };
+    case 'STAGING_AREA':
+      return {
+        icon: '🚩',
+        label: 'STAGING',
+        bgColor: 'bg-blue-600',
+        borderColor: 'border-blue-400',
+        glowColor: 'bg-blue-600/40',
+        hexColor: '#3b82f6',
+      };
+    case 'MEDICAL':
+      return {
+        icon: '✚',
+        label: 'MEDICAL',
+        bgColor: 'bg-emerald-600',
+        borderColor: 'border-emerald-400',
+        glowColor: 'bg-emerald-600/40',
+        hexColor: '#10b981',
+      };
+    case 'WATER':
+      return {
+        icon: '💧',
+        label: 'WATER',
+        bgColor: 'bg-cyan-600',
+        borderColor: 'border-cyan-400',
+        glowColor: 'bg-cyan-600/40',
+        hexColor: '#06b6d4',
+      };
+    case 'SUPPLY':
+      return {
+        icon: '📦',
+        label: 'SUPPLY',
+        bgColor: 'bg-orange-600',
+        borderColor: 'border-orange-400',
+        glowColor: 'bg-orange-600/40',
+        hexColor: '#f97316',
+      };
+    case 'RALLY':
+      return {
+        icon: '🎯',
+        label: 'RALLY',
+        bgColor: 'bg-purple-600',
+        borderColor: 'border-purple-400',
+        glowColor: 'bg-purple-600/40',
+        hexColor: '#a855f7',
+      };
+    default:
+      return {
+        icon: '📍',
+        label: 'POINT',
+        bgColor: 'bg-zinc-700',
+        borderColor: 'border-zinc-500',
+        glowColor: 'bg-zinc-600/40',
+        hexColor: '#94a3b8',
+      };
+  }
+}
+
+function getCardinalDirection(angle: number): string {
+  const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const index = Math.round(((angle %= 360) < 0 ? angle + 360 : angle) / 45) % 8;
+  return directions[index];
+}
