@@ -1,3 +1,4 @@
+import {AdaptiveNotes} from './MarkerSelectionSheet';
 import React,{useState} from 'react';
 import type {MapMarker,PeerLocation,OperationalSector,MarkerType} from '../types/cop';
 import {formatCoordinates} from '../utils/geoUtils';
@@ -16,7 +17,7 @@ function MarkerEditor({marker,p}:{marker:MapMarker;p:Props}){
  <p>{marker.resolvedAt?'Resolved locally':'Open record'} · {p.demo?'Read only':'No shared acknowledgement'}</p>
  {p.demo?<p className="whitespace-pre-wrap break-words">{marker.remarks}</p>:<form className="space-y-3" onSubmit={e=>{e.preventDefault();if(p.onEdit(marker.id,type,remarks.trim(),resolved))p.onSelect(null);}}>
  <label className="block">Category<select className={'block w-full mt-1 '+button} value={type} onChange={e=>setType(e.target.value as MarkerType)}>{Object.entries(markerLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
- <label className="block">Notes<textarea className="block w-full mt-1 rounded-lg border border-zinc-600 bg-zinc-950 p-3" value={remarks} maxLength={2000} rows={3} onChange={e=>setRemarks(e.target.value)}/></label>
+ <div><label htmlFor="edit-marker-notes" className="block mb-1">Notes</label><AdaptiveNotes id="edit-marker-notes" value={remarks} onChange={setRemarks}/></div>
  <label className="flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="w-5 h-5" checked={resolved} onChange={e=>setResolved(e.target.checked)}/> Mark resolved locally</label>
  <p className="text-sm text-zinc-300">Editing a record does not refresh its observation time or verify it.</p>
  <button className={button} type="submit">Save local changes</button>
