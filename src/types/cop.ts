@@ -5,6 +5,8 @@ export interface ObservationMeta {
   modifiedAt: number;
   uncertainty: 'unverified';
   reference?: string;
+  /** Registry identity for manually transcribed service information, not a verified incident. */
+  serviceSourceId?: string;
 }
 
 export type MarkerType = 
