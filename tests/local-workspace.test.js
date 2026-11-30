@@ -29,7 +29,7 @@ test('initializes empty; restores objects, stable IDs, messages, provenance and 
 });
 test('invalid data, future schema, demo, duplicate IDs and corrupt storage rejected without overwrite',()=>{
   const w=emptyWorkspace();
-  for(const x of [{...w,schemaVersion:5},{...w,kind:'demo'},{...w,markers:[marker,marker]},{...w,markers:[{...marker,latitude:999}]},{...w,sectors:[{...sector,status:'complete'}]},{...w,markers:[{...marker,observation:undefined}]}])assert.throws(()=>validateWorkspace(x));
+  for(const x of [{...w,schemaVersion:6},{...w,kind:'demo'},{...w,markers:[marker,marker]},{...w,markers:[{...marker,latitude:999}]},{...w,sectors:[{...sector,status:'complete'}]},{...w,markers:[{...marker,observation:undefined}]}])assert.throws(()=>validateWorkspace(x));
   const storage=new Store();storage.raw='{broken';assert.throws(()=>readWorkspace(storage));assert.equal(storage.raw,'{broken');
 });
 test('failed writes and deletes retain original; stale writer is rejected',()=>{
@@ -59,12 +59,12 @@ test('v1 snapshots migrate without rewriting storage; v2 preserves audit and res
   const legacy={...w,schemaVersion:1,markers:[marker],changes:[change('marker','create',null,marker,100)]};
   storage.raw=JSON.stringify(legacy);const original=storage.raw;
   const migrated=readWorkspace(storage).workspace;
-  assert.equal(migrated.schemaVersion,4);assert.equal(storage.raw,original);
+  assert.equal(migrated.schemaVersion,5);assert.equal(storage.raw,original);
   assert.deepEqual(migrated.markers,legacy.markers);assert.deepEqual(migrated.changes,legacy.changes);
   const edited={...marker,resolvedAt:200,observation:{...marker.observation,modifiedAt:200}};
   const next={...migrated,markers:[edited],changes:[...migrated.changes,change('marker','edit',marker,edited,200),change('marker','delete',edited,null,300),change('marker','restore',null,edited,400)]};
   const saved=writeWorkspace(storage,original,next);
-  assert.equal(JSON.parse(saved).schemaVersion,4);
+  assert.equal(JSON.parse(saved).schemaVersion,5);
   assert.deepEqual(readWorkspace(storage).workspace,next);
   const envelope={kind:'local-handover',exportedAt:new Date(400).toISOString(),shared:false,acknowledged:false,workspace:next};
   assert.deepEqual(restoreWorkspaceSnapshot(envelope),next);
@@ -77,7 +77,7 @@ test('v2 migrates; extended local records validate without weakening contact ref
   const w=emptyWorkspace();const {contacts,...old}=w;
   const legacy={...old,schemaVersion:2,markers:[{...marker,priority:'CRITICAL'}]};
   const migrated=validateWorkspace(legacy);
-  assert.equal(migrated.schemaVersion,4);assert.deepEqual(migrated.contacts,[]);assert.equal(migrated.markers[0].priority,'CRITICAL');
+  assert.equal(migrated.schemaVersion,5);assert.deepEqual(migrated.contacts,[]);assert.equal(migrated.markers[0].priority,'CRITICAL');
   const c={id:'contact-a',name:'Synthetic contact',role:'',phone:'',email:'',notes:''};
   const m={...marker,type:'INFORMATION',priority:'ROUTINE',supportingPurposes:['WATER'],contactIds:[c.id],noteSuggestions:['Equipment','Tools'],freeNotes:'line 1\nline 2',remarks:'Equipment, Tools\nline 1\nline 2',savedName:'Checkpoint'};
   const next={...w,contacts:[c],markers:[m]};
@@ -99,4 +99,11 @@ test('general area migration and coverage editing preserve validated topology',(
   assert.throws(()=>validateWorkspace({...next,areas:[{...a,fillOpacity:1.1}]}));
   assert.throws(()=>validateWorkspace({...next,areas:[{...a,coordinates:[a.coordinates[0],a.coordinates[2],a.coordinates[1],a.coordinates[3]]}]}));
   assert.throws(()=>validateWorkspace({...next,areas:[{...a,areaKm2:999}]}));
+});
+
+test('v4 snapshot adds explicit saved view without rewriting storage',()=>{
+  const w=emptyWorkspace(),storage=new Store();const {view,...old}=w;
+  storage.raw=JSON.stringify({...old,schemaVersion:4});const before=storage.raw;
+  const next=readWorkspace(storage).workspace;assert.equal(next.schemaVersion,5);assert.equal(next.view,null);assert.equal(storage.raw,before);
+  assert.throws(()=>validateWorkspace({...next,view:{lat:59,lng:10,zoom:99,basemap:'osm'}}));
 });
