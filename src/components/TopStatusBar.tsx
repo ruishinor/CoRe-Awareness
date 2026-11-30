@@ -20,7 +20,7 @@ export function TopStatusBar(p:TopStatusBarProps){
   useEffect(()=>{const dismiss=(e:Event)=>{if(menu.current?.open&&e.target instanceof Node&&!menu.current.contains(e.target))menu.current.open=false;};document.addEventListener('pointerdown',dismiss,true);document.addEventListener('focusin',dismiss);return()=>{document.removeEventListener('pointerdown',dismiss,true);document.removeEventListener('focusin',dismiss);};},[]);
   useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[]);
   const labels={simulated:'Fictional origin',device:'Device-reported position',manual:'Manual position (not GPS)',stale:'Stale device position',unavailable:'Position unavailable'};
-  return <header className="relative z-40 shrink-0 bg-zinc-950 border-b border-zinc-700 px-2 sm:px-3 py-1 text-sm text-zinc-100">
+  return <header className="shrink-0 bg-zinc-950 border-b border-zinc-700 px-2 sm:px-3 py-1 text-sm text-zinc-100">
     <div className="flex items-center gap-2 min-h-[44px]">
       <div className="min-w-0 flex-1"><strong className="block">Core Awareness</strong>
         <span className="block text-xs text-amber-200">{p.demo?'Fictional exercise · read only':'Local only · no shared communications'}</span>
@@ -28,7 +28,7 @@ export function TopStatusBar(p:TopStatusBarProps){
       <button className={control+' shrink-0 border-sky-500'} onClick={p.onOpenField}>Field overview</button>
       <details ref={menu} onKeyDown={e=>{if(e.key==='Escape'&&menu.current?.open){e.stopPropagation();menu.current.open=false;menu.current.querySelector('summary')?.focus();}}}>
         <summary className={control+' flex items-center justify-center gap-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden'} aria-label="Settings and workspace tools"><Settings size={18} aria-hidden="true"/><span className="hidden sm:inline">Settings</span></summary>
-        <div data-map-overlay="settings" className="absolute top-full right-1 left-1 sm:left-auto sm:w-[min(440px,90vw)] bg-zinc-950 border border-zinc-700 rounded-lg shadow-xl p-3 space-y-3 max-h-[70dvh] overflow-y-auto"
+        <div data-map-overlay="settings" className="absolute z-50 top-full right-1 left-1 sm:left-auto sm:w-[min(440px,90vw)] bg-zinc-950 border border-zinc-700 rounded-lg shadow-xl p-3 space-y-3 max-h-[min(70dvh,calc(100dvh-8rem))] overflow-y-auto"
           onClick={e=>{const button=(e.target as Element).closest('button');if(button&&!button.disabled&&menu.current){menu.current.open=false;menu.current.querySelector('summary')?.focus();}}}>
           <section aria-label="System status" className="space-y-1 text-xs">
             <h2 className="font-semibold text-sm text-zinc-100">System status</h2>
