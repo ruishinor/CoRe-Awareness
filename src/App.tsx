@@ -16,7 +16,7 @@ import {
   ChatMessage, 
   CalculatedRoute, 
   MapTileMode,
-  MarkerType, MarkerDetails, Contact, GeographicArea
+  MarkerType, MarkerDetails, Contact, GeographicArea, MapView
 } from './types/cop';
 import { 
   BASE_OPERATIONAL_CENTER, 
@@ -28,6 +28,8 @@ import {
 import { calculateDirectLine, formatCoordinates } from './utils/geoUtils';
 import { isMapLatLng, areaFeature, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition, normalizeSectorRing, sectorAreaKm2 } from './utils/sectorGeoJson';
 import { startSosAlarm, stopSosAlarm, playRadioChirp } from './utils/audioAlert';
+import {PortableWorkspacePanel} from './components/PortableWorkspacePanel';
+import {applyPackage,type PortablePackage} from './domain/portableWorkspace';
 import {PlaceSearch} from './components/PlaceSearch';
 import type {SearchResult} from './domain/placeSearch';
 import { TopStatusBar } from './components/TopStatusBar';
@@ -45,7 +47,7 @@ import { ModalBoundary } from './components/ModalBoundary';
 
 import { useOffline } from './domain/useOffline';
 import { useWorkspace } from './domain/useWorkspace';
-import { ACTOR, newId, observation, change, unavailable, locationStatus, type LocationState } from './domain/workspace';
+import { ACTOR, newId, observation, change, unavailable, locationStatus, type LocationState, restoreWorkspaceSnapshot, type Workspace } from './domain/workspace';
 
 function downloadJson(data: unknown, name: string) {
   const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
@@ -78,10 +80,14 @@ function LocalWorkspace() {
   const [activeRoute, setActiveRoute] = useState<CalculatedRoute | null>(null);
 
   // Map & Orientation State
-  const [tileMode, setTileMode] = useState<MapTileMode>('dark');
+  const [tileMode, setTileMode] = useState<MapTileMode>(workspace.view?.basemap??'dark');
   const importSequence = useRef(0);
   const [centerTrigger, setCenterTrigger] = useState(0);
-  const [mapTarget,setMapTarget]=useState<{lat:number;lng:number}|null>(null);
+  const [mapTarget,setMapTarget]=useState<{lat:number;lng:number;zoom?:number}|null>(workspace.view);
+  const currentView=useRef<MapView|null>(workspace.view);
+  const onViewChange=useCallback((view:MapView)=>{currentView.current=view;},[]);
+  const restoreMapView=(view:MapView)=>{setTileMode(view.basemap);setMapTarget({lat:view.lat,lng:view.lng,zoom:view.zoom});};
+  const [portableOpen,setPortableOpen]=useState(false);
 
   // UI Modal / Bottom Sheet States
   const [pendingDropCoords, setPendingDropCoords] = useState<{ lat: number; lng: number; search?:SearchResult } | null>(null);
@@ -117,7 +123,7 @@ function LocalWorkspace() {
     });
   }
   function exportHandover(){
-    if(demo||!window.confirm('Export local records, including notes and change history? Transfer only to the intended recipient. No receipt is confirmed.'))return;
+    if(demo||!window.confirm('Export all local records, including contacts, notes, manually reported position and change history? Transfer only to the intended recipient. No receipt is confirmed.'))return;
     downloadJson({kind:'local-handover',exportedAt:new Date().toISOString(),shared:false,acknowledged:false,workspace},'Core-Awareness-handover.json');
   }
 
@@ -136,19 +142,29 @@ function LocalWorkspace() {
     return ()=>navigator.geolocation.clearWatch(watchId);
   },[demo,workspace.manualPosition]);
   function clearTransient() {
-    setSelectedSectorId(null);setActiveRoute(null);setIsElevationOpen(false);setPendingDropCoords(null);setIsChatOpen(false);
+    setSelectedSectorId(null);setActiveRoute(null);setIsElevationOpen(false);setPendingDropCoords(null);setIsChatOpen(false);setPortableOpen(false);
     stopSosAlarm();setIsSosActive(false);setFieldOpen(false);setSelectedMarkerId(null);
   }
   function switchMode() {clearTransient();setDemo(v=>!v);}
   function resetLocal(remove:boolean) {
     if(demo)return;
-    if(window.confirm(remove?'Delete the saved local workspace, including its change history?':'Replace the saved local workspace with an empty one? Export first if needed.')&&reset(remove))clearTransient();
+    if(window.confirm(remove?'Delete the saved local workspace, including its change history?':'Replace the saved local workspace with an empty one? Export first if needed.')&&reset(remove)){clearTransient();restoreMapView({lat:BASE_OPERATIONAL_CENTER[0],lng:BASE_OPERATIONAL_CENTER[1],zoom:15,basemap:'dark'});}
   }
   function restoreLocal(data:unknown) {
     if(demo)throw new Error('Switch to the local workspace first.');
-    if(!window.confirm('Replace the entire local workspace with this backup or handover? This does not join a shared session.'))throw new Error('Restore cancelled.');
-    if(!restore(data))throw new Error('Workspace restore failed. See storage status.');
-    clearTransient();
+    const validated=restoreWorkspaceSnapshot(data);
+    if(!window.confirm('Replace the entire local workspace with this backup or handover? '+validated.markers.length+' markers, '+validated.sectors.length+' sectors, '+validated.areas.length+' areas and '+validated.contacts.length+' contacts. This does not join a shared session.'))throw new Error('Restore cancelled.');
+    if(!restore(validated))throw new Error('Workspace restore failed. See storage status.');
+    clearTransient();if(validated.view)restoreMapView(validated.view);
+  }
+
+  function importPortable(p:PortablePackage,mode:'add'|'replace'|'view',view:boolean){
+    if(demo)return false;
+    let next:Workspace|undefined;
+    if(mode==='replace'){next=applyPackage(workspace,p,mode,view);if(!restore(next))return false;clearTransient();}
+    else{if(!commit(w=>{next=applyPackage(w,p,mode,view);return next;}))return false;}
+    if((view||mode==='view')&&p.view&&next?.view)restoreMapView(next.view);
+    return true;
   }
 
   // Web Battery API check
@@ -338,6 +354,7 @@ function LocalWorkspace() {
         workspaceTools={<div className="border-t border-zinc-700 pt-2 text-sm flex flex-wrap gap-2 items-center">
         <button className="underline min-h-[44px]" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
         {!demo&&workspace.manualPosition&&<button className="underline min-h-[44px]" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
+        {!demo&&<button className="underline min-h-[44px]" onClick={()=>setPortableOpen(true)}>Portable workspaces</button>}
         {!demo&&<span>{workspace.markers.length} markers · {workspace.sectors.length} sectors · {workspace.changes.length} changes</span>}
       </div>}
       />
@@ -364,6 +381,10 @@ function LocalWorkspace() {
           isSosActive={isSosActive}
           centerTrigger={centerTrigger}
           mapTarget={mapTarget}
+          savedView={workspace.view}
+          onViewChange={onViewChange}
+          onSaveView={view=>!demo&&commit(w=>({...w,view}))}
+          onRestoreView={restoreMapView}
           onMapCenterPlacement={handleMapCenterPlacement}
           onSelectMarker={openMarker}
           onSelectSector={sector=>setSelectedSectorId(sector.id)}
@@ -421,10 +442,13 @@ function LocalWorkspace() {
         onSector={sector=>{closeField();setSelectedSectorId(sector.id);}}
         onEdit={editMarker} onDelete={handleDeleteMarker} onRecover={recoverMarker} canRecover={Boolean(recoverable)}
         onCenterMarker={m=>{closeField();setMapTarget({lat:m.latitude,lng:m.longitude});}}
+        onOpenPortable={()=>{closeField();setPortableOpen(true);}}
         onMeasure={m=>{closeField();handleRouteToMarker(m);}} onHandover={exportHandover}
         onDeveloper={()=>{closeField();setIsAndroidCodeOpen(true);}}
         onAlarm={handleToggleSos} alarm={isSosActive}
       /></ModalBoundary>}
+
+      {!demo&&portableOpen&&<ModalBoundary error={error} label="Portable workspaces" onClose={()=>setPortableOpen(false)}><PortableWorkspacePanel workspace={workspace} currentView={currentView.current} onClose={()=>setPortableOpen(false)} onDownload={downloadJson} onApply={importPortable} onRestore={restoreLocal}/></ModalBoundary>}
 
       {/* Marker Selection Bottom Sheet */}
       {pendingDropCoords && (

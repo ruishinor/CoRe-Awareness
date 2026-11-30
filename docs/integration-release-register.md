@@ -74,3 +74,13 @@ PRs #14, #15 and #16 merged in sequence at `3663656f9b59ad704458eea6846387508aeb
 - **Android source export:** PR #15 disables automatic foreground-service startup, background location permission, cleartext traffic and cloud backup; corrects false communication and routing claims. Source export regression passed. Native build and separate Android dependency notice assessment remain open.
 - **Branch protection:** GitHub main metadata reports protected=false, enforcement off, zero required checks; rulesets list empty. Detailed protection read returns HTTP 403 (resource not accessible by integration). Available GitHub integration has no administration write operation. No rule was created. An administrator must require pull requests, the stable `validate` check (verify displayed name in GitHub), up-to-date branches, no force pushes or deletion, and apply the rule to administrators; zero mandatory external approvals for a single-maintainer repository unless a reviewer is available. Verify effective policy afterwards. Do not substitute a CI convention for enforcement.
 - **Remaining gates:** physical Android/iOS and assistive technology, human civilian exercise, native export and notice review. No remote shared or operational readiness claim.
+
+
+## CA-A08 continuation — 2026-11-30
+
+- CA-A08.1 / PR #18: merged at 550df965d519976bd3e077c6aa859e5bb56bdf86; production alias previously verified at that revision.
+- CA-A08.2 / PR #19: merged at ddee121a2e94551467daaf45bdb599e91918ce36; exact PR head hosted [46392691047](https://github.com/ruishinor/CoRe-Awareness/actions/runs/46392691047), 22 tests and browser regressions passed. Local schema v3.
+- CA-A08.3 / PR #20: merged at 3f00c84e65abace85722671c5f01f8a98a56f80d; exact PR head hosted [46394177173](https://github.com/ruishinor/CoRe-Awareness/actions/runs/46394177173), 24 tests and browser regressions passed. Local schema v4, area coverage editable. Mobile map container 82.2% of viewport in controlled emulation (overlays not deducted).
+- CA-A08.4: portable workspace candidate, schema v5; acceptance and production correspondence must be recorded against the final merged revision. See [CA-A08 workflows](CA-A08-field-workspace.md).
+
+The earlier production and schema-v2 statements above describe historical release snapshots, not the latest canonical state. Preserve raw data and repair forward using a schema-compatible build. Continuous online typeahead remains gated; physical and human exercise acceptance remains open.

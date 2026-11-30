@@ -125,4 +125,6 @@ export interface CalculatedRoute {
   origin: 'demo' | 'device' | 'manual';
 }
 
+export interface MapView {lat:number;lng:number;zoom:number;basemap:'dark'|'osm'|'topo'}
+
 export type MapTileMode = 'dark' | 'topo' | 'osm' | 'offline_cached';
