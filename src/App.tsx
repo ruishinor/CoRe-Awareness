@@ -78,6 +78,7 @@ function LocalWorkspace() {
   const [tileMode, setTileMode] = useState<MapTileMode>('dark');
   const importSequence = useRef(0);
   const [centerTrigger, setCenterTrigger] = useState(0);
+  const [mapTarget,setMapTarget]=useState<{lat:number;lng:number}|null>(null);
 
   // UI Modal / Bottom Sheet States
   const [pendingDropCoords, setPendingDropCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -333,6 +334,7 @@ function LocalWorkspace() {
           offlinePackage={offline.stored?.data??null}
           isSosActive={isSosActive}
           centerTrigger={centerTrigger}
+          mapTarget={mapTarget}
           onMapCenterPlacement={handleMapCenterPlacement}
           onSelectMarker={openMarker}
           onSelectSector={sector=>setSelectedSectorId(sector.id)}
@@ -389,6 +391,7 @@ function LocalWorkspace() {
         selected={selectedMarker} onSelect={setSelectedMarkerId} onClose={closeField}
         onSector={sector=>{closeField();setSelectedSectorId(sector.id);}}
         onEdit={editMarker} onDelete={handleDeleteMarker} onRecover={recoverMarker} canRecover={Boolean(recoverable)}
+        onCenterMarker={m=>{closeField();setMapTarget({lat:m.latitude,lng:m.longitude});}}
         onMeasure={m=>{closeField();handleRouteToMarker(m);}} onHandover={exportHandover}
         onDeveloper={()=>{closeField();setIsAndroidCodeOpen(true);}}
         onAlarm={handleToggleSos} alarm={isSosActive}
