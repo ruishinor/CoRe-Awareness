@@ -52,7 +52,7 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  function save(){if(!draft||!result?.ring||!draft.name.trim())return;try{if(onSave({...draft,name:draft.name.trim(),coordinates:result.ring})){setDraft(null);setSelected(null);setError('');setOpen(false);}}catch(e){setError(e instanceof Error?e.message:'Not saved');}}
  return <div ref={menu} className="contents" onKeyDown={e=>{if(e.key==='Escape'&&open&&!editing){e.stopPropagation();setOpen(false);menu.current?.querySelector('button')?.focus();}}}>
  {!editing&&<button type="button" className={button+' shadow-lg'} onClick={()=>setOpen(v=>!v)} aria-expanded={open}>Areas</button>}
- {open&&!draft&&<div className="absolute right-0 top-full w-[min(300px,80vw)] max-h-[55dvh] overflow-auto bg-zinc-950 border border-zinc-600 rounded-lg p-2 space-y-2 shadow-xl" aria-label="Manage areas">
+ {open&&!draft&&<div data-map-overlay="areas" className="absolute right-0 top-full w-[min(300px,80vw)] max-h-[55dvh] overflow-auto bg-zinc-950 border border-zinc-600 rounded-lg p-2 space-y-2 shadow-xl" aria-label="Manage areas">
  <div className="flex items-center justify-between"><strong>Areas and boundaries</strong><button className={button} onClick={()=>setOpen(false)}>Close</button></div>
  <button className={button+' w-full'} onClick={()=>begin(initial())}>Create area</button>
  {areas.map(a=><div key={a.id} className="border border-zinc-700 rounded p-2 space-y-1"><strong className="break-words">{a.name}</strong><p className="text-xs">{a.areaKm2.toFixed(3)} km² · {a.purpose||'General area'}</p>
@@ -61,7 +61,7 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  <div className="flex flex-wrap gap-1"><button className={button} onClick={()=>editArea(a)}>Edit {a.name}</button><button className={button} onClick={()=>map.fitBounds(L.latLngBounds(a.coordinates),{padding:[50,50],maxZoom:17,animate:false})}>Fit area</button><button className={button+' text-red-200'} onClick={()=>onDelete(a.id)}>Delete area</button></div></div>)}
  {sectors.length>0&&<><h3 className="font-semibold">Operational sectors</h3>{sectors.map(s=><button key={s.id} className={button+' w-full text-left'} onClick={()=>editSector(s)}>Edit boundary: {s.name}</button>)}</>}
  </div>}
- {draft&&<div className="fixed inset-x-2 bottom-2 sm:left-auto sm:right-3 sm:w-96 z-[1100] max-h-[44dvh] flex flex-col bg-zinc-950 border border-zinc-600 rounded-lg shadow-xl text-sm" aria-label="Edit area boundary">
+ {draft&&<div data-map-overlay="area-editor" className="fixed inset-x-2 bottom-2 sm:left-auto sm:right-3 sm:w-96 z-[1100] max-h-[44dvh] flex flex-col bg-zinc-950 border border-zinc-600 rounded-lg shadow-xl text-sm" aria-label="Edit area boundary">
  <header className="flex justify-between items-center p-2 shrink-0"><strong>{draft.sector?'Edit sector boundary':'Edit geographical area'}</strong><button className={button} onClick={()=>{setDraft(null);setSelected(null);setError('');setOpen(false);}}>Cancel</button></header>
  <div className="overflow-y-auto min-h-0 px-2 pb-2 space-y-2">
  <p>Pan the map to the center pin, then add a vertex. Drag numbered vertices to move them.</p>
