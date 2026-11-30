@@ -15,9 +15,10 @@ import { MapTileMode } from '../types/cop';
 
 interface TopStatusBarProps {
   callsign: string;
-  isMqttConnected: boolean;
-  batteryLevel: number;
-  accuracyMeters: number;
+  locationSource: 'demo' | 'device';
+  altitudeMeters: number | null;
+  batteryLevel: number | null;
+  accuracyMeters: number | null;
   isSosActive: boolean;
   tileMode: MapTileMode;
   onTileModeChange: (mode: MapTileMode) => void;
@@ -29,7 +30,8 @@ interface TopStatusBarProps {
 
 export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   callsign,
-  isMqttConnected,
+  locationSource,
+  altitudeMeters,
   batteryLevel,
   accuracyMeters,
   isSosActive,
@@ -42,30 +44,32 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 }) => {
   return (
     <header className="relative z-30 flex flex-col bg-zinc-950/95 backdrop-blur-md border-b border-zinc-800 text-xs text-zinc-300 shadow-md">
+      <div className="bg-amber-950 text-amber-100 px-3 py-1.5 text-xs font-semibold">Core Awareness — DEMONSTRATION · No communications or emergency dispatch. Peers and scenario are simulated.</div>
+      <div className="px-3 py-1 text-[11px] text-zinc-300">Location: {locationSource === 'demo' ? 'demo origin (no device fix)' : 'device-reported fix'} · Altitude: {altitudeMeters === null ? 'unknown' : altitudeMeters.toFixed(0) + ' m'} · Heading: unknown</div>
       {/* SOS Alert Bar if active */}
       {isSosActive && (
         <div className="bg-red-600 text-white font-black px-4 py-1.5 flex items-center justify-between animate-pulse tracking-wider uppercase text-xs">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 fill-white" />
-            <span>EMERGENCY SOS BEACON ACTIVE • TRANSMITTING DISTRESS COORDINATES</span>
+            <span>LOCAL DEMO ALARM ACTIVE — NO TRANSMISSION</span>
           </div>
-          <span className="bg-black/40 px-2 py-0.5 rounded text-[11px]">PRIORITY: 1-ALPHA</span>
+          <span className="bg-black/40 px-2 py-0.5 rounded text-[11px]">NO DISPATCH</span>
         </div>
       )}
 
       {/* Main Tactical Status Row */}
-      <div className="flex items-center justify-between px-3 py-2 gap-2">
+      <div className="flex flex-wrap items-center justify-between px-3 py-2 gap-2">
         {/* Left: Operation & Callsign */}
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 px-2.5 py-1 rounded">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+            <span className="w-2 h-2 rounded-full bg-zinc-500" />
             <span className="font-mono font-bold text-zinc-100 text-[13px]">{callsign}</span>
           </div>
 
           <div className="hidden sm:flex items-center gap-1 text-[11px] bg-zinc-900/80 px-2 py-1 rounded border border-zinc-800">
             <Radio className="w-3.5 h-3.5 text-sky-400" />
             <span className="text-zinc-400">OPS:</span>
-            <span className="font-semibold text-zinc-200">TIMBER-SHIELD</span>
+            <span className="font-semibold text-zinc-200">TIMBER-SHIELD DEMO</span>
           </div>
         </div>
 
@@ -78,26 +82,15 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             className="flex items-center gap-1 bg-zinc-900 border border-zinc-700 hover:border-sky-500 px-2 py-1 rounded text-zinc-200 transition-colors"
           >
             <Navigation className="w-3.5 h-3.5 text-sky-400 fill-sky-400/20" />
-            <span>±{accuracyMeters.toFixed(1)}m</span>
+            <span>{accuracyMeters === null ? 'Accuracy unknown' : '±' + accuracyMeters.toFixed(1) + ' m'}</span>
           </button>
 
-          {/* MQTT Sync */}
-          <div 
-            className={`flex items-center gap-1 px-2 py-1 rounded border ${
-              isMqttConnected 
-                ? 'bg-emerald-950/40 border-emerald-700 text-emerald-400' 
-                : 'bg-amber-950/40 border-amber-700 text-amber-400'
-            }`}
-            title={isMqttConnected ? "MQTT broker connected (QoS 1)" : "Disconnected"}
-          >
-            {isMqttConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            <span className="hidden md:inline">{isMqttConnected ? 'MQTT SYNC' : 'OFFLINE'}</span>
-          </div>
+          <span className="text-amber-300">Local only</span>
 
           {/* Battery */}
           <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 px-2 py-1 rounded text-zinc-300">
-            <Battery className={`w-3.5 h-3.5 ${batteryLevel < 25 ? 'text-red-400' : 'text-emerald-400'}`} />
-            <span>{batteryLevel}%</span>
+            <Battery className={`w-3.5 h-3.5 ${batteryLevel !== null && batteryLevel < 25 ? 'text-red-400' : 'text-emerald-400'}`} />
+            <span>{batteryLevel === null ? 'Battery unknown' : batteryLevel + '%'}</span>
           </div>
         </div>
 
@@ -118,11 +111,11 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           {/* Offline Caching Manager */}
           <button
             onClick={onOpenOfflineManager}
-            title="Offline Tile Cache & MBTiles Packages"
+            title="Local GeoJSON and offline limitations"
             className="flex items-center gap-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-300 px-2 py-1 rounded transition-colors text-[11px]"
           >
             <Download className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">Offline Cache</span>
+            <span className="hidden sm:inline">Map files</span>
           </button>
 
           {/* Export COP Snapshot */}

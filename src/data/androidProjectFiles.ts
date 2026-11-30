@@ -160,7 +160,7 @@ dependencies {
         android:allowBackup="true"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="CivTak SAR"
+        android:label="Core Awareness (scaffold)"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
@@ -400,15 +400,8 @@ import javax.inject.Singleton
 @Singleton
 class MqttSyncManager @Inject constructor() {
 
-    private val brokerUri = "tcp://broker.hivemq.com:1883" // Replace with private mesh/NGO broker
-    private val clientId = MqttAsyncClient.generateClientId()
-    
-    private val topicMarkers = "civtak/ops/alpha/markers"
-    private val topicChat = "civtak/ops/alpha/chat"
-    private val topicBft = "civtak/ops/alpha/bft"
+    // No broker is configured; this example must not connect or publish.
 
-    private val mqttClient = MqttAsyncClient(brokerUri, clientId, MemoryPersistence())
-    private val scope = CoroutineScope(Dispatchers.IO)
 
     private val _incomingMarkers = MutableSharedFlow<MapMarker>(replay = 10)
     val incomingMarkers: SharedFlow<MapMarker> = _incomingMarkers.asSharedFlow()
@@ -419,132 +412,13 @@ class MqttSyncManager @Inject constructor() {
     private val _incomingPeers = MutableSharedFlow<PeerLocation>(replay = 10)
     val incomingPeers: SharedFlow<PeerLocation> = _incomingPeers.asSharedFlow()
 
-    init {
-        setupCallback()
-    }
+    // Disabled until authenticated TLS, authorization and consent are implemented.
+    fun connect() { Log.w("MqttSync", "Scaffold: transport disabled") }
+    fun publishMarker(marker: MapMarker) {}
+    fun publishChat(message: ChatMessage) {}
+    fun publishBft(peer: PeerLocation) {}
+    fun disconnect() {}
 
-    fun connect() {
-        val options = MqttConnectOptions().apply {
-            isAutomaticReconnect = true
-            isCleanSession = false
-            connectionTimeout = 10
-            keepAliveInterval = 20
-        }
-
-        try {
-            mqttClient.connect(options, null, object : IMqttActionListener {
-                override fun onSuccess(asyncActionToken: IMqttToken?) {
-                    subscribeToTopics()
-                }
-
-                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
-                    Log.e("MqttSync", "Connection failed: \${exception?.message}")
-                }
-            })
-        } catch (e: Exception) {
-            Log.e("MqttSync", "Error during connect", e)
-        }
-    }
-
-    private fun subscribeToTopics() {
-        try {
-            mqttClient.subscribe(topicMarkers, 1)
-            mqttClient.subscribe(topicChat, 1)
-            mqttClient.subscribe(topicBft, 0)
-        } catch (e: Exception) {
-            Log.e("MqttSync", "Subscription failed", e)
-        }
-    }
-
-    private fun setupCallback() {
-        mqttClient.setCallback(object : MqttCallbackExtended {
-            override fun connectComplete(reconnect: Boolean, serverURI: String?) {
-                if (reconnect) subscribeToTopics()
-            }
-
-            override fun connectionLost(cause: Throwable?) {
-                Log.w("MqttSync", "Connection lost")
-            }
-
-            override fun messageArrived(topic: String?, message: MqttMessage?) {
-                if (message == null) return
-                val payload = String(message.payload)
-
-                scope.launch {
-                    try {
-                        when (topic) {
-                            topicMarkers -> {
-                                val marker = Json.decodeFromString<MapMarker>(payload)
-                                _incomingMarkers.emit(marker)
-                            }
-                            topicChat -> {
-                                val chat = Json.decodeFromString<ChatMessage>(payload)
-                                _incomingMessages.emit(chat)
-                            }
-                            topicBft -> {
-                                val peer = Json.decodeFromString<PeerLocation>(payload)
-                                _incomingPeers.emit(peer)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.e("MqttSync", "Payload parse error on topic: $topic", e)
-                    }
-                }
-            }
-
-            override fun deliveryComplete(token: IMqttDeliveryToken?) {}
-        })
-    }
-
-    fun publishMarker(marker: MapMarker) {
-        if (!mqttClient.isConnected) return
-        try {
-            val json = Json.encodeToString(marker)
-            val msg = MqttMessage(json.toByteArray()).apply {
-                qos = 1
-                isRetained = true
-            }
-            mqttClient.publish(topicMarkers, msg)
-        } catch (e: Exception) {
-            Log.e("MqttSync", "Publish marker error", e)
-        }
-    }
-
-    fun publishChatMessage(chat: ChatMessage) {
-        if (!mqttClient.isConnected) return
-        try {
-            val json = Json.encodeToString(chat)
-            val msg = MqttMessage(json.toByteArray()).apply {
-                qos = 1
-                isRetained = false
-            }
-            mqttClient.publish(topicChat, msg)
-        } catch (e: Exception) {
-            Log.e("MqttSync", "Publish chat error", e)
-        }
-    }
-
-    fun publishBft(peer: PeerLocation) {
-        if (!mqttClient.isConnected) return
-        try {
-            val json = Json.encodeToString(peer)
-            val msg = MqttMessage(json.toByteArray()).apply {
-                qos = 0
-                isRetained = true
-            }
-            mqttClient.publish(topicBft, msg)
-        } catch (e: Exception) {
-            Log.e("MqttSync", "Publish BFT error", e)
-        }
-    }
-
-    fun disconnect() {
-        try {
-            if (mqttClient.isConnected) mqttClient.disconnect()
-        } catch (e: Exception) {
-            Log.e("MqttSync", "Disconnect error", e)
-        }
-    }
 }`
   },
   {
@@ -615,17 +489,7 @@ class CivTakBackgroundService : LifecycleService() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        mqttSyncManager.connect()
-
-        locationRepository.getLocationUpdates(BFT_INTERVAL_MS)
-            .onEach { peerLocation ->
-                mqttSyncManager.publishBft(peerLocation)
-                Log.d("CivTakService", "BFT Transmitted: \${peerLocation.latitude}, \${peerLocation.longitude}")
-            }
-            .catch { e ->
-                Log.e("CivTakService", "Location update stream error", e)
-            }
-            .launchIn(lifecycleScope)
+        // No automatic location collection or publishing in this scaffold.
     }
 
     private fun stopTracking() {
@@ -645,7 +509,7 @@ class CivTakBackgroundService : LifecycleService() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("CivTak Operational Tracking Active")
+            .setContentTitle("Core Awareness scaffold — tracking disabled")
             .setContentText("Broadcasting Blue Force GPS and syncing Common Operating Picture")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentIntent(pendingIntent)
@@ -658,7 +522,7 @@ class CivTakBackgroundService : LifecycleService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "CivTak Operations Channel",
+                "Core Awareness scaffold",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Keeps location tracking and network sync alive during NGO operations"
@@ -893,7 +757,9 @@ class SectorStyler(private val mapView: MapView) : KmlFeature.Styler {
     category: 'docs',
     language: 'markdown',
     description: 'Field engineer instructions for compiling the APK, preparing offline MBTiles, and creating GraphHopper .ghz 3D graphs.',
-    code: `# CivTak: Civilian Common Operating Picture (COP)
+    code: `# Core Awareness: incomplete Android scaffold
+
+This source is illustrative, not a built or validated application. Transport and automatic tracking are disabled.
 ### Lightweight ATAK Alternative for NGO Emergency Responders & Search & Rescue (SAR)
 
 Designed for volunteers and rapid disaster teams (Team Rubicon, Red Cross SAR, Mountain Rescue).

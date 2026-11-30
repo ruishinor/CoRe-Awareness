@@ -11,7 +11,7 @@ import {
   MapPin
 } from 'lucide-react';
 import { MarkerType } from '../types/cop';
-import { formatCoordinates, toSimulatedMGRS } from '../utils/geoUtils';
+import { formatCoordinates } from '../utils/geoUtils';
 
 interface MarkerOption {
   type: MarkerType;
@@ -128,7 +128,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
             <div>
               <h2 className="text-base font-bold text-zinc-100">Drop Operational Marker</h2>
               <div className="text-[11px] font-mono text-zinc-400">
-                {formatCoordinates(coordinates.lat, coordinates.lng)} • {toSimulatedMGRS(coordinates.lat, coordinates.lng)}
+                {formatCoordinates(coordinates.lat, coordinates.lng)}
               </div>
             </div>
           </div>
@@ -224,7 +224,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
             onClick={handleConfirm}
             className="flex-1 min-h-[48px] bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-sm transition-colors shadow-lg shadow-sky-900/30 flex items-center justify-center gap-2"
           >
-            <span>Broadcast Marker to COP</span>
+            <span>Add local demonstration marker</span>
           </button>
         </div>
       </div>
