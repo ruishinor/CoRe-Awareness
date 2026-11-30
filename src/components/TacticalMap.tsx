@@ -33,6 +33,7 @@ interface TacticalMapProps {
   areas?: GeographicArea[];
   onSaveArea?: (draft:AreaDraft)=>boolean;
   onDeleteArea?: (id:string)=>boolean;
+  onRemoveServiceAttachment?:(target:string,id:string)=>boolean;
   activeRoute: CalculatedRoute | null;
   tileMode: MapTileMode;
   localMap?:boolean;
@@ -66,6 +67,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   areas,
   onSaveArea,
   onDeleteArea,
+  onRemoveServiceAttachment,
   activeRoute,
   tileMode,
   localMap=false,
@@ -88,6 +90,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const resetView=()=>{mapInstanceRef.current?.setView(BASE_OPERATIONAL_CENTER,15,{animate:false});};
   const [mapReady,setMapReady]=useState<L.Map|null>(null);
   const [areaEditing,setAreaEditing]=useState(false);
+  const viewMenu=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{const dismiss=(e:Event)=>{if(viewMenu.current?.open&&e.target instanceof Node&&!viewMenu.current.contains(e.target))viewMenu.current.open=false;};document.addEventListener('pointerdown',dismiss,true);document.addEventListener('focusin',dismiss);return()=>{document.removeEventListener('pointerdown',dismiss,true);document.removeEventListener('focusin',dismiss);};},[]);
   const [placementMode, setPlacementMode] = useState<'marker' | 'manual' | null>(null);
   useEffect(() => { if (demo || readOnly) { setPlacementMode(null); setPlacementError(null); } }, [demo,readOnly]);
   const [placementError, setPlacementError] = useState<string | null>(null);
@@ -434,7 +438,19 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <circle cx="16" cy="15" r="5" fill="white"/>
         </svg>
       </div>}
-      <div className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
+      <div data-map-overlay="map-actions" className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
+        <div className="flex flex-wrap justify-end gap-1">
+        {!sharedMode&&!placementMode&&!areaEditing&&<details ref={viewMenu} className="relative" onKeyDown={e=>{if(e.key==='Escape'&&viewMenu.current?.open){e.stopPropagation();viewMenu.current.open=false;viewMenu.current.querySelector('summary')?.focus();}}}>
+          <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>
+          <div data-map-overlay="map-view" className="absolute z-10 right-0 top-full w-max flex flex-col gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-700 shadow-xl">
+            <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length&&!areas?.some(a=>a.visible)} onClick={fitWorkspace}>Fit workspace records</button>
+            <button className="min-h-[44px] px-3 text-left text-sm" onClick={resetView}>Restore default map view</button>
+            {!demo&&onSaveView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>{const view=readView();if(view)onSaveView(view);}}>Save current map view</button>}
+            {!demo&&savedView&&onRestoreView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>onRestoreView(savedView)}>Restore saved map view</button>}
+          </div>
+        </details>}
+        {!demo&&!sharedMode&&!readOnly&&!placementMode&&mapReady&&areas&&onSaveArea&&onDeleteArea&&<AreaTools map={mapReady} areas={areas} sectors={sectors} onSave={onSaveArea} onDelete={onDeleteArea} onRemoveServiceAttachment={onRemoveServiceAttachment} onEditing={setAreaEditing}/>}
+        </div>
         {!demo && !readOnly && !placementMode && !areaEditing && <>
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg flex items-center gap-2" onClick={() => {setPlacementError(null);setPlacementMode('marker');}}><MapPin size={16}/> Add marker</button>
           {!sharedMode&&<button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>}
@@ -458,21 +474,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           }}>Use pin location</button>
           <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementMode(null);setPlacementError(null);}}>Cancel placement</button>
         </>}
-        {!sharedMode&&!placementMode&&!areaEditing&&<details className="relative">
-          <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>
-          <div className="absolute right-0 top-full w-max flex flex-col gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-700 shadow-xl">
-            <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length&&!areas?.some(a=>a.visible)} onClick={fitWorkspace}>Fit workspace records</button>
-            <button className="min-h-[44px] px-3 text-left text-sm" onClick={resetView}>Restore default map view</button>
-            {!demo&&onSaveView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>{const view=readView();if(view)onSaveView(view);}}>Save current map view</button>}
-            {!demo&&savedView&&onRestoreView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>onRestoreView(savedView)}>Restore saved map view</button>}
-          </div>
-        </details>}
-        {!demo&&!sharedMode&&!readOnly&&!placementMode&&mapReady&&areas&&onSaveArea&&onDeleteArea&&<AreaTools map={mapReady} areas={areas} sectors={sectors} onSave={onSaveArea} onDelete={onDeleteArea} onEditing={setAreaEditing}/>}
         {placementError && <span role="status" className="bg-zinc-950 text-amber-300 text-xs p-2 rounded">{placementError}</span>}
       </div>
 
       {/* Fixed north-up orientation. No inferred or simulated device heading. */}
-      <div className="absolute top-3 left-3 z-[1000] pointer-events-none flex flex-col items-center">
+      <div data-map-overlay="orientation" className="absolute top-3 left-3 z-[1000] pointer-events-none flex flex-col items-center">
         <div 
           className="w-11 h-11 rounded-full bg-zinc-950/85 backdrop-blur border border-zinc-700 shadow-lg flex items-center justify-center transition-transform"
           style={{ transform: 'none' }}

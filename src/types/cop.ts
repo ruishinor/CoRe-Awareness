@@ -1,3 +1,5 @@
+import type {ServiceAttachment} from '../domain/serviceAwareness';
+
 export interface ObservationMeta {
   creator: string;
   source: 'manual' | 'import' | 'local';
@@ -5,6 +7,8 @@ export interface ObservationMeta {
   modifiedAt: number;
   uncertainty: 'unverified';
   reference?: string;
+  /** Registry identity for manually transcribed service information, not a verified incident. */
+  serviceSourceId?: string;
 }
 
 export type MarkerType = 
@@ -45,6 +49,7 @@ export function composeNotes(suggestions:string[],free:string):string {
 
 
 export interface MapMarker extends MarkerDetails {
+  serviceAttachments?: ServiceAttachment[];
   observation?: ObservationMeta;
   id: string;
   type: MarkerType;
@@ -86,6 +91,7 @@ export interface ChatMessage {
 }
 
 export interface GeographicArea {
+  serviceAttachments?: ServiceAttachment[];
   id:string;
   name:string;
   purpose:string;

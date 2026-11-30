@@ -26,7 +26,7 @@ const payload='<img data-ca-a07-probe src=x onerror="window.__caA07Probe=1">';
     assert.equal(await page.getByRole('textbox',{name:'Notes'}).inputValue(),payload);
     await clean();
     await button('Close').click();
-    await page.getByTitle('Local message log').click();
+    await page.locator('header summary').click();await page.getByTitle('Local message log').click();
     const messagePayload=payload+' local message';
     await page.getByPlaceholder('Write a local entry...').fill(messagePayload);
     await page.getByTitle('Add local entry').click();
