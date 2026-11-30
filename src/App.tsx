@@ -28,6 +28,8 @@ import {
 import { calculateDirectLine, formatCoordinates } from './utils/geoUtils';
 import { isMapLatLng, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition, normalizeSectorRing, sectorAreaKm2 } from './utils/sectorGeoJson';
 import { startSosAlarm, stopSosAlarm, playRadioChirp } from './utils/audioAlert';
+import {PlaceSearch} from './components/PlaceSearch';
+import type {SearchResult} from './domain/placeSearch';
 import { TopStatusBar } from './components/TopStatusBar';
 import { SharedWorkspace } from './components/SharedWorkspace';
 import type {AreaDraft} from './components/AreaTools';
@@ -82,7 +84,7 @@ function LocalWorkspace() {
   const [mapTarget,setMapTarget]=useState<{lat:number;lng:number}|null>(null);
 
   // UI Modal / Bottom Sheet States
-  const [pendingDropCoords, setPendingDropCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [pendingDropCoords, setPendingDropCoords] = useState<{ lat: number; lng: number; search?:SearchResult } | null>(null);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isElevationOpen, setIsElevationOpen] = useState(false);
   const [isOfflineOpen, setIsOfflineOpen] = useState(false);
@@ -185,7 +187,7 @@ function LocalWorkspace() {
   const handleDropMarker=useCallback((type:MarkerType,remarks:string,details:MarkerDetails)=>{
     if(demo||!pendingDropCoords)return false;
     const at=Date.now();
-    const marker={id:newId(),type,latitude:pendingDropCoords.lat,longitude:pendingDropCoords.lng,createdBy:ACTOR,timestamp:at,remarks,...details,observation:observation('manual',at,at)};
+    const marker={id:newId(),type,latitude:pendingDropCoords.lat,longitude:pendingDropCoords.lng,createdBy:ACTOR,timestamp:at,remarks,...details,observation:pendingDropCoords.search?observation('import',null,at,ACTOR,'© Kartverket (CC BY 4.0) — '+pendingDropCoords.search.label):observation('manual',at,at)};
     if(!commit(w=>({...w,markers:[marker,...w.markers],changes:[...w.changes,change('marker','create',null,marker,at)]})))return false;
     setPendingDropCoords(null);playRadioChirp(false);return true;
   },[demo,pendingDropCoords,commit]);
@@ -286,6 +288,7 @@ function LocalWorkspace() {
       const before=w.areas.find(a=>a.id===draft.id);
       const after:GeographicArea={id:draft.id,name:draft.name,purpose:draft.purpose,notes:draft.notes,coordinates,areaKm2,color:draft.color,fillOpacity:draft.fillOpacity,visible:draft.visible,observation:before?{...before.observation,modifiedAt:at}:observation('manual',at,at)};
       const displayOnly=before&&JSON.stringify({...before,fillOpacity:0,visible:false,observation:null})===JSON.stringify({...after,fillOpacity:0,visible:false,observation:null});
+      if(displayOnly&&before)after.observation=before.observation;
       return {...w,areas:before?w.areas.map(a=>a.id===after.id?after:a):[...w.areas,after],changes:displayOnly?w.changes:[...w.changes,change('area',before?'edit':'create',before??null,after,at)]};
     });
   }
@@ -338,6 +341,7 @@ function LocalWorkspace() {
       </div>}
       />
 
+      {!demo&&<PlaceSearch markers={workspace.markers} offline={offline.localMap} onCenter={r=>setMapTarget({lat:r.lat,lng:r.lng})} onCreate={r=>{if(r.source==='Kartverket')setPendingDropCoords({lat:r.lat,lng:r.lng,search:r});}} onOpen={id=>{setSelectedMarkerId(id);setFieldOpen(true);}}/>}
       {error&&!fieldOpen&&!pendingDropCoords&&!isChatOpen&&!isElevationOpen&&!isOfflineOpen&&!selectedSector&&!isAndroidCodeOpen&&<div role="alert" className="relative z-[1100] bg-red-950 text-red-100 p-2 text-xs">{error} <button className="underline" onClick={()=>location.reload()}>Reload</button></div>}
       {/* Main Interactive Map Canvas */}
       <main className="relative isolate flex-1 w-full min-h-[240px] overflow-hidden">
@@ -428,6 +432,7 @@ function LocalWorkspace() {
           coordinates={pendingDropCoords}
           onClose={() => setPendingDropCoords(null)}
           contacts={workspace.contacts}
+          initialDetails={pendingDropCoords.search?{savedName:pendingDropCoords.search.label.slice(0,256),address:pendingDropCoords.search.detail? (pendingDropCoords.search.label+' · '+pendingDropCoords.search.detail).slice(0,500):pendingDropCoords.search.label.slice(0,500)}:undefined}
           onDropMarker={handleDropMarker}
         />
         </ModalBoundary>
