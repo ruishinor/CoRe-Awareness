@@ -33,6 +33,7 @@ interface TacticalMapProps {
   areas?: GeographicArea[];
   onSaveArea?: (draft:AreaDraft)=>boolean;
   onDeleteArea?: (id:string)=>boolean;
+  onRemoveServiceAttachment?:(target:string,id:string)=>boolean;
   activeRoute: CalculatedRoute | null;
   tileMode: MapTileMode;
   localMap?:boolean;
@@ -66,6 +67,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   areas,
   onSaveArea,
   onDeleteArea,
+  onRemoveServiceAttachment,
   activeRoute,
   tileMode,
   localMap=false,
@@ -447,7 +449,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             {!demo&&savedView&&onRestoreView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>onRestoreView(savedView)}>Restore saved map view</button>}
           </div>
         </details>}
-        {!demo&&!sharedMode&&!readOnly&&!placementMode&&mapReady&&areas&&onSaveArea&&onDeleteArea&&<AreaTools map={mapReady} areas={areas} sectors={sectors} onSave={onSaveArea} onDelete={onDeleteArea} onEditing={setAreaEditing}/>}
+        {!demo&&!sharedMode&&!readOnly&&!placementMode&&mapReady&&areas&&onSaveArea&&onDeleteArea&&<AreaTools map={mapReady} areas={areas} sectors={sectors} onSave={onSaveArea} onDelete={onDeleteArea} onRemoveServiceAttachment={onRemoveServiceAttachment} onEditing={setAreaEditing}/>}
         </div>
         {!demo && !readOnly && !placementMode && !areaEditing && <>
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg flex items-center gap-2" onClick={() => {setPlacementError(null);setPlacementMode('marker');}}><MapPin size={16}/> Add marker</button>
