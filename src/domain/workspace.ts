@@ -1,10 +1,10 @@
-import {LOCAL_MARKER_TYPES,composeNotes,type Contact,type GeographicArea,type MapMarker,type OperationalSector,type ChatMessage,type ObservationMeta} from '../types/cop';
+import {LOCAL_MARKER_TYPES,composeNotes,type Contact,type GeographicArea,type MapView,type MapMarker,type OperationalSector,type ChatMessage,type ObservationMeta} from '../types/cop';
 import { isMapLatLng, normalizeSectorRing, sectorAreaKm2, toGeoPosition } from '../utils/sectorGeoJson';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 // Retain the original storage slot so an older client fails closed instead of opening an empty workspace.
 export const STORAGE_KEY = 'core-awareness.workspace.v1';
-export const WORKSPACE_SCHEMA_VERSION = 4 as const;
+export const WORKSPACE_SCHEMA_VERSION = 5 as const;
 export const STALE_AFTER_MS = 60_000;
 export const newId = () => crypto.randomUUID();
 export const ACTOR = 'ALPHA-1 (local)';
@@ -27,13 +27,14 @@ export interface Workspace {
   markers: Observed<MapMarker>[];
   contacts: Contact[];
   areas: GeographicArea[];
+  view: MapView|null;
   sectors: Observed<OperationalSector>[];
   messages: Observed<ChatMessage>[];
   changes: Change[];
   manualPosition: LocalPosition | null;
 }
 export function emptyWorkspace(): Workspace {
-  return {schemaVersion:WORKSPACE_SCHEMA_VERSION,kind:'local',id:newId(),revision:0,markers:[],contacts:[],areas:[],sectors:[],messages:[],changes:[],manualPosition:null};
+  return {schemaVersion:WORKSPACE_SCHEMA_VERSION,kind:'local',id:newId(),revision:0,markers:[],contacts:[],areas:[],view:null,sectors:[],messages:[],changes:[],manualPosition:null};
 }
 export function observation(source: ObservationMeta['source'], observedAt:number|null, now=Date.now(), creator=ACTOR, reference?:string): ObservationMeta {
   return { creator, source, observedAt, modifiedAt:now, uncertainty:'unverified', ...(reference ? {reference} : {}) };
@@ -74,10 +75,13 @@ function area(x:unknown){const a=obj(x);check(id(a.id)&&id(a.name)&&str(a.purpos
 }
 function message(x:unknown) {const m=obj(x);check(id(m.id)&&id(m.senderUid)&&str(m.callsign)&&str(m.message)&&time(m.timestamp)&&typeof m.isEmergency==='boolean','Invalid local message');meta(m.observation);}
 function collection(x:unknown, validate:(v:unknown)=>void) {check(Array.isArray(x),'Expected collection');const ids=new Set<unknown>();for(const v of x){validate(v);const key=obj(v).id;check(!ids.has(key),'Duplicate ID');ids.add(key);}}
+export function validateView(raw:unknown):MapView{const v=obj(raw);check(coords(v.lat,v.lng)&&num(v.zoom)&&Number.isInteger(v.zoom)&&v.zoom>=0&&v.zoom<=19&&one(v.basemap,['dark','osm','topo']),'Invalid map view');return {lat:v.lat as number,lng:v.lng as number,zoom:v.zoom as number,basemap:v.basemap as MapView['basemap']};}
 export function validateWorkspace(raw:unknown): Workspace {
-  const w=obj(raw);check((w.schemaVersion===1||w.schemaVersion===2||w.schemaVersion===3||w.schemaVersion===WORKSPACE_SCHEMA_VERSION)&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
-  const contacts=(w.schemaVersion===3||w.schemaVersion===4)?w.contacts:[];
-  const areas=w.schemaVersion===4?w.areas:[];
+  const w=obj(raw);check((w.schemaVersion===1||w.schemaVersion===2||w.schemaVersion===3||w.schemaVersion===4||w.schemaVersion===WORKSPACE_SCHEMA_VERSION)&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
+  const contacts=(w.schemaVersion===3||w.schemaVersion===4||w.schemaVersion===5)?w.contacts:[];
+  const areas=(w.schemaVersion===4||w.schemaVersion===5)?w.areas:[];
+  const view=w.schemaVersion===5?w.view:null;
+  if(view!==null)validateView(view);
   collection(areas,area);
   collection(contacts,contact);
   collection(w.markers,marker);collection(w.sectors,sector);collection(w.messages,message);
@@ -90,7 +94,7 @@ export function validateWorkspace(raw:unknown): Workspace {
   });
   if(w.manualPosition!==null){const p=obj(w.manualPosition);check(p.source==='manual'&&coords(p.lat,p.lng)&&p.altitude===null&&p.accuracy===null&&time(p.observedAt),'Invalid manual position');}
   // Validate the full snapshot before migrating; reads do not write storage.
-  return (w.schemaVersion!==WORKSPACE_SCHEMA_VERSION?{...w,contacts,areas,schemaVersion:WORKSPACE_SCHEMA_VERSION}:raw) as Workspace;
+  return (w.schemaVersion!==WORKSPACE_SCHEMA_VERSION?{...w,contacts,areas,view,schemaVersion:WORKSPACE_SCHEMA_VERSION}:raw) as Workspace;
 }
 export function restoreWorkspaceSnapshot(input:unknown):Workspace {
   const candidate=obj(input);
