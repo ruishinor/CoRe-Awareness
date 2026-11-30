@@ -1,10 +1,10 @@
-import type { MapMarker, OperationalSector, ChatMessage, ObservationMeta } from '../types/cop';
+import {LOCAL_MARKER_TYPES,composeNotes,type Contact,type MapMarker,type OperationalSector,type ChatMessage,type ObservationMeta} from '../types/cop';
 import { isMapLatLng, normalizeSectorRing, sectorAreaKm2, toGeoPosition } from '../utils/sectorGeoJson';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 // Retain the original storage slot so an older client fails closed instead of opening an empty workspace.
 export const STORAGE_KEY = 'core-awareness.workspace.v1';
-export const WORKSPACE_SCHEMA_VERSION = 2 as const;
+export const WORKSPACE_SCHEMA_VERSION = 3 as const;
 export const STALE_AFTER_MS = 60_000;
 export const newId = () => crypto.randomUUID();
 export const ACTOR = 'ALPHA-1 (local)';
@@ -25,13 +25,14 @@ export interface Workspace {
   id: string;
   revision: number;
   markers: Observed<MapMarker>[];
+  contacts: Contact[];
   sectors: Observed<OperationalSector>[];
   messages: Observed<ChatMessage>[];
   changes: Change[];
   manualPosition: LocalPosition | null;
 }
 export function emptyWorkspace(): Workspace {
-  return {schemaVersion:WORKSPACE_SCHEMA_VERSION,kind:'local',id:newId(),revision:0,markers:[],sectors:[],messages:[],changes:[],manualPosition:null};
+  return {schemaVersion:WORKSPACE_SCHEMA_VERSION,kind:'local',id:newId(),revision:0,markers:[],contacts:[],sectors:[],messages:[],changes:[],manualPosition:null};
 }
 export function observation(source: ObservationMeta['source'], observedAt:number|null, now=Date.now(), creator=ACTOR, reference?:string): ObservationMeta {
   return { creator, source, observedAt, modifiedAt:now, uncertainty:'unverified', ...(reference ? {reference} : {}) };
@@ -50,7 +51,17 @@ function num(x:unknown): x is number {return typeof x==='number'&&Number.isFinit
 function one(x:unknown,values:string[]):boolean {return str(x)&&values.includes(x);}
 function coords(lat:unknown,lng:unknown):boolean {return num(lat)&&num(lng)&&isMapLatLng(lat,lng);}
 function meta(x:unknown) {const m=obj(x);check(id(m.creator)&&one(m.source,['manual','import','local'])&&(m.observedAt===null||time(m.observedAt))&&time(m.modifiedAt)&&m.uncertainty==='unverified'&&(m.reference===undefined||str(m.reference)),'Invalid observation provenance');}
-function marker(x:unknown) {const m=obj(x);check(id(m.id)&&one(m.type,['HAZARD','VICTIM','STAGING_AREA','MEDICAL','WATER','SUPPLY','RALLY'])&&coords(m.latitude,m.longitude)&&str(m.createdBy)&&time(m.timestamp)&&str(m.remarks)&&(m.resolvedAt===undefined||time(m.resolvedAt))&&(m.priority===undefined||one(m.priority,['CRITICAL','HIGH','ROUTINE']))&&(m.elevationMeters===undefined||num(m.elevationMeters)),'Invalid marker');meta(m.observation);}
+function uniqueStrings(x:unknown,max:number):x is string[]{return Array.isArray(x)&&x.length<=max&&x.every(v=>id(v))&&new Set(x).size===x.length;}
+function contact(x:unknown){const c=obj(x);check(id(c.id)&&id(c.name)&&['role','phone','email','notes'].every(k=>str(c[k])&&(c[k] as string).length<=2000),'Invalid contact');}
+function marker(x:unknown) {const m=obj(x);check(id(m.id)&&one(m.type,[...LOCAL_MARKER_TYPES])&&coords(m.latitude,m.longitude)&&str(m.createdBy)&&time(m.timestamp)&&str(m.remarks)&&(m.resolvedAt===undefined||time(m.resolvedAt))&&(m.priority===undefined||one(m.priority,['CRITICAL','HIGH','ROUTINE']))&&(m.elevationMeters===undefined||num(m.elevationMeters)),'Invalid marker');
+  check(m.supportingPurposes===undefined||(uniqueStrings(m.supportingPurposes,LOCAL_MARKER_TYPES.length)&&m.supportingPurposes.every(v=>one(v,[...LOCAL_MARKER_TYPES])&&v!==m.type)),'Invalid supporting purposes');
+  check(m.contactIds===undefined||uniqueStrings(m.contactIds,100),'Invalid contact references');
+  check(m.noteSuggestions===undefined||uniqueStrings(m.noteSuggestions,100),'Invalid note suggestions');
+  check(m.freeNotes===undefined||str(m.freeNotes),'Invalid free notes');
+  if(m.freeNotes!==undefined||m.noteSuggestions!==undefined)check(m.remarks===composeNotes((m.noteSuggestions??[]) as string[],(m.freeNotes??'') as string),'Inconsistent notes summary');
+  check(m.savedName===undefined||id(m.savedName),'Invalid saved location name');
+  check(m.address===undefined||(str(m.address)&&m.address.length<=500),'Invalid address');
+  check(m.referenceState===undefined||(m.type==='TURNAROUND'||m.type==='REFERENCE')&&one(m.referenceState,['planned','historical']),'Invalid reference state');meta(m.observation);}
 function sector(x:unknown) {const s=obj(x);check(id(s.id)&&str(s.name)&&one(s.status,['cleared','in_progress','unsearched'])&&str(s.assignedTeam)&&one(s.priority,['HIGH','MEDIUM','LOW'])&&str(s.notes)&&Array.isArray(s.coordinates),'Invalid sector');
   const ring=s.coordinates.map(p=>{check(Array.isArray(p)&&p.length===2&&coords(p[0],p[1]),'Invalid sector coordinates');return toGeoPosition(p as [number,number]);});
   const normalized=normalizeSectorRing(ring);check(JSON.stringify(normalized)===JSON.stringify(s.coordinates),'Sector ring must be normalized');
@@ -59,8 +70,12 @@ function sector(x:unknown) {const s=obj(x);check(id(s.id)&&str(s.name)&&one(s.st
 function message(x:unknown) {const m=obj(x);check(id(m.id)&&id(m.senderUid)&&str(m.callsign)&&str(m.message)&&time(m.timestamp)&&typeof m.isEmergency==='boolean','Invalid local message');meta(m.observation);}
 function collection(x:unknown, validate:(v:unknown)=>void) {check(Array.isArray(x),'Expected collection');const ids=new Set<unknown>();for(const v of x){validate(v);const key=obj(v).id;check(!ids.has(key),'Duplicate ID');ids.add(key);}}
 export function validateWorkspace(raw:unknown): Workspace {
-  const w=obj(raw);check((w.schemaVersion===1||w.schemaVersion===WORKSPACE_SCHEMA_VERSION)&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
+  const w=obj(raw);check((w.schemaVersion===1||w.schemaVersion===2||w.schemaVersion===WORKSPACE_SCHEMA_VERSION)&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
+  const contacts=w.schemaVersion===3?w.contacts:[];
+  collection(contacts,contact);
   collection(w.markers,marker);collection(w.sectors,sector);collection(w.messages,message);
+  const contactIds=new Set((contacts as Contact[]).map(c=>c.id));
+  for(const m of w.markers as MapMarker[])check((m.contactIds??[]).every(v=>contactIds.has(v)),'Missing contact reference');
   collection(w.changes,x=>{const c=obj(x);check(id(c.id)&&id(c.objectId)&&one(c.objectType,['marker','sector'])&&one(c.action,['create','import','delete','status','edit','restore'])&&id(c.actor)&&time(c.at),'Invalid change');
     const validate=c.objectType==='marker'?marker:sector;
     for(const v of [c.before,c.after])if(v!==null){validate(v);check(obj(v).id===c.objectId,'Change object mismatch');}
@@ -68,7 +83,7 @@ export function validateWorkspace(raw:unknown): Workspace {
   });
   if(w.manualPosition!==null){const p=obj(w.manualPosition);check(p.source==='manual'&&coords(p.lat,p.lng)&&p.altitude===null&&p.accuracy===null&&time(p.observedAt),'Invalid manual position');}
   // Validate the full snapshot before migrating; reads do not write storage.
-  return (w.schemaVersion===1?{...w,schemaVersion:WORKSPACE_SCHEMA_VERSION}:raw) as Workspace;
+  return (w.schemaVersion!==WORKSPACE_SCHEMA_VERSION?{...w,contacts,schemaVersion:WORKSPACE_SCHEMA_VERSION}:raw) as Workspace;
 }
 export function restoreWorkspaceSnapshot(input:unknown):Workspace {
   const candidate=obj(input);
