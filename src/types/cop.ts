@@ -85,6 +85,19 @@ export interface ChatMessage {
   isEmergency: boolean;
 }
 
+export interface GeographicArea {
+  id:string;
+  name:string;
+  purpose:string;
+  coordinates:[number,number][];
+  areaKm2:number;
+  color:string;
+  fillOpacity:number;
+  visible:boolean;
+  notes:string;
+  observation:ObservationMeta;
+}
+
 export interface OperationalSector {
   observation?: ObservationMeta;
   id: string;
