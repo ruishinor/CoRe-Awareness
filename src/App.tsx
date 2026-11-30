@@ -275,7 +275,7 @@ function LocalWorkspace() {
     if(demo)throw new Error('Switch to the local workspace first.');
     const input=data as {metadata?:{demonstration?:boolean};features?:{properties?:{timestamp?:number}}[]};
     if(input?.metadata?.demonstration===true)throw new Error('Demonstration exports cannot enter the local workspace.');
-    const at=Date.now(),parsed=parseMapGeoJson(data,fileName,newId(),at);
+    const at=Date.now(),parsed=parseMapGeoJson(data,fileName,newId(),at,true);
     const markers=parsed.markers.map(m=>({...m,observation:observation('import',input.features?.[Number(m.id.split('-').pop())]?.properties?.timestamp??null,at,ACTOR,fileName)}));
     const sectors=parsed.sectors.map(s=>({...s,observation:observation('import',null,at,ACTOR,fileName)}));
     if(!commit(w=>({...w,markers:[...markers,...w.markers],sectors:[...sectors,...w.sectors],changes:[...w.changes,...markers.map(m=>change('marker','import',null,m,at)),...sectors.map(s=>change('sector','import',null,s,at))]})))throw new Error('Storage commit failed; nothing imported.');
