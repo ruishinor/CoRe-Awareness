@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { emptyWorkspace, STORAGE_KEY, validateWorkspace, writeWorkspace, deleteWorkspace, type Workspace } from './workspace';
+import { emptyWorkspace, STORAGE_KEY, validateWorkspace, restoreWorkspaceSnapshot, writeWorkspace, deleteWorkspace, type Workspace } from './workspace';
 
 function boot() {
   let raw:string|null=null;
@@ -33,7 +33,7 @@ export function useWorkspace() {
   },[]);
   const restore=useCallback((input:unknown):boolean=>{
     try{
-      const next=validateWorkspace(input);
+      const next=restoreWorkspaceSnapshot(input);
       raw.current=writeWorkspace(localStorage,raw.current,next);
       current.current=next;blocked.current=false;setWorkspace(next);setError('');return true;
     }catch(e){setError('Restore not applied. '+String(e));return false;}
