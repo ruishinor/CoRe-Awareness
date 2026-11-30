@@ -88,6 +88,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const resetView=()=>{mapInstanceRef.current?.setView(BASE_OPERATIONAL_CENTER,15,{animate:false});};
   const [mapReady,setMapReady]=useState<L.Map|null>(null);
   const [areaEditing,setAreaEditing]=useState(false);
+  const viewMenu=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{const dismiss=(e:Event)=>{if(viewMenu.current?.open&&e.target instanceof Node&&!viewMenu.current.contains(e.target))viewMenu.current.open=false;};document.addEventListener('pointerdown',dismiss,true);document.addEventListener('focusin',dismiss);return()=>{document.removeEventListener('pointerdown',dismiss,true);document.removeEventListener('focusin',dismiss);};},[]);
   const [placementMode, setPlacementMode] = useState<'marker' | 'manual' | null>(null);
   useEffect(() => { if (demo || readOnly) { setPlacementMode(null); setPlacementError(null); } }, [demo,readOnly]);
   const [placementError, setPlacementError] = useState<string | null>(null);
@@ -458,7 +460,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           }}>Use pin location</button>
           <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementMode(null);setPlacementError(null);}}>Cancel placement</button>
         </>}
-        {!sharedMode&&!placementMode&&!areaEditing&&<details className="relative">
+        {!sharedMode&&!placementMode&&!areaEditing&&<details ref={viewMenu} className="relative" onKeyDown={e=>{if(e.key==='Escape'&&viewMenu.current?.open){e.stopPropagation();viewMenu.current.open=false;viewMenu.current.querySelector('summary')?.focus();}}}>
           <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>
           <div className="absolute right-0 top-full w-max flex flex-col gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-700 shadow-xl">
             <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length&&!areas?.some(a=>a.visible)} onClick={fitWorkspace}>Fit workspace records</button>
