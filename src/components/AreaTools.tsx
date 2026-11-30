@@ -78,6 +78,5 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  </div>
  <div className="p-2 border-t border-zinc-700 shrink-0"><button className={button+' bg-sky-800 w-full'} disabled={!result?.ring||!draft.name.trim()} onClick={save}>Save boundary</button></div>
  </div>}
- {draft&&<div className="fixed pointer-events-none z-[1050] top-1/2 left-1/2 -translate-x-1/2 -translate-y-full" aria-hidden="true"/>}
  </>;
 }
