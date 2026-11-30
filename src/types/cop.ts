@@ -14,9 +14,37 @@ export type MarkerType =
   | 'MEDICAL'
   | 'WATER'
   | 'SUPPLY'
-  | 'RALLY';
+  | 'RALLY'
+  | 'INFORMATION'
+  | 'TURNAROUND'
+  | 'REFERENCE';
 
-export interface MapMarker {
+export const LOCAL_MARKER_TYPES: readonly MarkerType[] = ['HAZARD','VICTIM','STAGING_AREA','MEDICAL','WATER','SUPPLY','RALLY','INFORMATION','TURNAROUND','REFERENCE'];
+export type MarkerPriority = 'CRITICAL' | 'HIGH' | 'ROUTINE';
+export interface Contact {
+  id: string;
+  name: string;
+  role: string;
+  phone: string;
+  email: string;
+  notes: string;
+}
+export interface MarkerDetails {
+  supportingPurposes?: MarkerType[];
+  noteSuggestions?: string[];
+  freeNotes?: string;
+  contactIds?: string[];
+  priority?: MarkerPriority;
+  savedName?: string;
+  address?: string;
+  referenceState?: 'planned' | 'historical';
+}
+export function composeNotes(suggestions:string[],free:string):string {
+  return [suggestions.join(', '),free.trim()].filter(Boolean).join('\n');
+}
+
+
+export interface MapMarker extends MarkerDetails {
   observation?: ObservationMeta;
   id: string;
   type: MarkerType;
