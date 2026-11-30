@@ -2,7 +2,6 @@ import type {ExternalReport,ServiceAttachment} from './domain/serviceAwareness';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Navigation, 
-  MessageSquare, 
   AlertOctagon, 
   Compass, 
   Mountain, 
@@ -400,6 +399,7 @@ function LocalWorkspace() {
         onOpenExportCop={handleExportCop}
         onCenterUser={handleCenterUser}
         workspaceTools={<div className="border-t border-zinc-700 pt-2 text-sm flex flex-wrap gap-2 items-center">
+        <button className="underline min-h-[44px]" title="Local message log" onClick={()=>{setIsChatOpen(true);setUnreadChatCount(0);}}>Local message log{unreadChatCount>0?' ('+unreadChatCount+' unread)':''}</button>
         <button className="underline min-h-[44px]" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
         {!demo&&workspace.manualPosition&&<button className="underline min-h-[44px]" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
         {!demo&&<span>{workspace.markers.length} markers · {workspace.sectors.length} sectors · {workspace.changes.length} changes</span>}
@@ -442,7 +442,7 @@ function LocalWorkspace() {
         />
 
         {/* Primary Tactical Floating Action Buttons (Large 48dp+ for Gloved Use) */}
-        <div data-map-overlay="floating-actions" className="absolute bottom-12 right-3 z-[1000] flex flex-col items-end gap-3.5 pointer-events-auto">
+        <div data-map-overlay="floating-actions" className="absolute bottom-8 right-3 z-[1000] flex items-end gap-2 pointer-events-auto">
           {/* Active Route / Elevation Profile Button (Appears when route active) */}
           {activeRoute && (
             <button
@@ -453,23 +453,6 @@ function LocalWorkspace() {
               <Mountain className="w-6 h-6" />
             </button>
           )}
-
-          {/* Open Low-Bandwidth Chat FAB */}
-          <button
-            onClick={() => {
-              setIsChatOpen(true);
-              setUnreadChatCount(0);
-            }}
-            title="Local message log" aria-label="Local message log"
-            className="relative w-13 h-13 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-100 border border-zinc-700 shadow-xl flex items-center justify-center transition-transform active:scale-95"
-          >
-            <MessageSquare className="w-6 h-6 text-sky-400" />
-            {unreadChatCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center animate-bounce">
-                {unreadChatCount}
-              </span>
-            )}
-          </button>
 
           {/* Center Location FAB */}
           <button

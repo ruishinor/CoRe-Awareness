@@ -102,6 +102,7 @@ const path=require('node:path');
    });results.push(label+' '+state+': sampled unobstructed map area '+(n*100).toFixed(1)+'% of viewport');return n;
   };
   assert.ok(await fraction('resting')>.3,'resting map has too little unobstructed space');
+  const noCollision=async()=>assert.equal(await page.evaluate(()=>{const a=document.querySelector('[data-map-overlay="map-actions"]').getBoundingClientRect(),b=document.querySelector('[data-map-overlay="floating-actions"]').getBoundingClientRect();return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;}),false,'Map actions and positioning controls collide');await noCollision();
   await search.fill('Synthetic');await page.getByRole('button',{name:'Close search'}).waitFor();await fraction('search expanded');
   await settings.click();assert.equal(await page.getByRole('button',{name:'Close search'}).count(),0);await fraction('settings expanded');
   await search.click();assert.equal(await settings.evaluate(e=>e.parentElement.open),false);
