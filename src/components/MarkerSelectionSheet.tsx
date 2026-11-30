@@ -126,7 +126,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
               <MapPin className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-zinc-100">Drop Operational Marker</h2>
+              <h2 className="text-base font-bold text-zinc-100">Confirm marker at crosshair</h2>
               <div className="text-[11px] font-mono text-zinc-400">
                 {formatCoordinates(coordinates.lat, coordinates.lng)}
               </div>
@@ -184,6 +184,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
           <input
             type="text"
             value={remarks}
+            maxLength={2000}
             onChange={(e) => setRemarks(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {

@@ -49,7 +49,7 @@ export interface OperationalSector {
   id: string;
   name: string;
   status: 'cleared' | 'in_progress' | 'unsearched';
-  coordinates: [number, number][]; // [lat, lng] array
+  coordinates: [number, number][]; // Open, single exterior ring; internal [lat, lng] (Leaflet order)
   areaKm2: number | null;
   assignedTeam: string;
   priority: 'HIGH' | 'MEDIUM' | 'LOW';

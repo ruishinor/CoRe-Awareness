@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
-  Plus, 
   Navigation, 
   MessageSquare, 
   AlertOctagon, 
@@ -27,6 +26,7 @@ import {
   INITIAL_CHAT 
 } from './data/initialData';
 import { calculateDirectLine, formatCoordinates } from './utils/geoUtils';
+import { isMapLatLng, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition } from './utils/sectorGeoJson';
 import { startSosAlarm, stopSosAlarm, playRadioChirp } from './utils/audioAlert';
 import { TopStatusBar } from './components/TopStatusBar';
 import { TacticalMap } from './components/TacticalMap';
@@ -59,8 +59,7 @@ export default function App() {
 
   // Map & Orientation State
   const [tileMode, setTileMode] = useState<MapTileMode>('dark');
-  const isCompassMode = false;
-  const compassHeading = null;
+  const importSequence = useRef(0);
   const [centerTrigger, setCenterTrigger] = useState(0);
 
   // UI Modal / Bottom Sheet States
@@ -125,8 +124,9 @@ export default function App() {
     setCenterTrigger(Date.now());
   }, []);
 
-  // Handle Map Click / Long Press to Drop Marker
-  const handleMapClickOrLongPress = useCallback((lat: number, lng: number) => {
+  // Explicit placement at the north-up map crosshair. Gestures do not create markers.
+  const handleMapCenterPlacement = useCallback((lat: number, lng: number) => {
+    if (!isMapLatLng(lat, lng)) return;
     setPendingDropCoords({ lat, lng });
   }, []);
 
@@ -137,7 +137,7 @@ export default function App() {
       playRadioChirp(false);
 
       const newMarker: MapMarker = {
-        id: `m-${Date.now()}`,
+        id: `m-${Date.now()}-${++importSequence.current}`,
         type,
         latitude: pendingDropCoords.lat,
         longitude: pendingDropCoords.lng,
@@ -199,7 +199,7 @@ export default function App() {
   // Route To Sector Center
   const handleRouteToSector = useCallback(
     (sector: OperationalSector) => {
-      // Calculate polygon centroid
+      // Vertex average of the open exterior ring (not a guaranteed interior point).
       const lats = sector.coordinates.map((c) => c[0]);
       const lngs = sector.coordinates.map((c) => c[1]);
       const centerLat = lats.reduce((a, b) => a + b, 0) / lats.length;
@@ -250,34 +250,18 @@ export default function App() {
       setSectors((prev) =>
         prev.map((s) => (s.id === sectorId ? { ...s, status: newStatus } : s))
       );
+      setSelectedSector(prev => prev?.id === sectorId ? { ...prev, status: newStatus } : prev);
       playRadioChirp(false);
     },
     []
   );
 
-  // Accept bounded single-ring polygons; never invent area or assignment.
-  const handleImportCustomGeoJson = useCallback((fileName: string, data: unknown): number => {
-    if (!data || typeof data !== 'object') return 0;
-    const collection = data as {type?: unknown; features?: unknown};
-    if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features) || collection.features.length > 500) return 0;
-    const newSectors: OperationalSector[] = [];
-    for (const [idx, f] of collection.features.entries()) {
-      if (!f || f.type !== 'Feature' || f.geometry?.type !== 'Polygon' || !Array.isArray(f.geometry.coordinates) || f.geometry.coordinates.length !== 1) continue;
-      const ring = f.geometry.coordinates[0];
-      if (!Array.isArray(ring) || ring.length < 4 || ring.length > 10000 || !ring.every((pt: unknown) => Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === 'number' && typeof pt[1] === 'number' && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) && Math.abs(pt[0]) <= 180 && Math.abs(pt[1]) <= 90)) continue;
-      if (ring[0][0] !== ring[ring.length-1][0] || ring[0][1] !== ring[ring.length-1][1]) continue;
-      const p = f.properties ?? {};
-      const plain = (value: unknown, fallback: string) => typeof value === 'string' ? value.slice(0, 2000) : fallback;
-      newSectors.push({
-        id: 'imported-' + Date.now() + '-' + idx, name: plain(p.name ?? p.sector_id, 'Imported sector ' + (idx+1)),
-        status: ['cleared', 'in_progress', 'unsearched'].includes(p.status) ? p.status : 'unsearched',
-        coordinates: ring.map((pt: number[]) => [pt[1], pt[0]] as [number, number]),
-        areaKm2: null, assignedTeam: plain(p.assigned_team, 'Unassigned'), priority: 'MEDIUM',
-        notes: plain(p.notes, 'Imported from ' + fileName),
-      });
-    }
-    if (newSectors.length) setSectors(prev => [...newSectors, ...prev]);
-    return newSectors.length;
+  // Validate the complete file before touching either state collection.
+  const handleImportCustomGeoJson = useCallback((fileName: string, data: unknown) => {
+    const parsed = parseMapGeoJson(data, fileName, `${Date.now()}-${++importSequence.current}`);
+    if (parsed.sectors.length) setSectors(prev => [...parsed.sectors, ...prev]);
+    if (parsed.markers.length) setMarkers(prev => [...parsed.markers, ...prev]);
+    return {sectors: parsed.sectors.length, markers: parsed.markers.length, skippedDemoPeers: parsed.skippedDemoPeers};
   }, []);
 
   // Export COP Snapshot as GeoJSON
@@ -292,37 +276,9 @@ export default function App() {
         author: callsign,
       },
       features: [
-        // Markers as Points
-        ...markers.map((m) => ({
-          type: 'Feature',
-          properties: {
-            id: m.id,
-            type: m.type,
-            remarks: m.remarks,
-            createdBy: m.createdBy,
-            timestamp: m.timestamp,
-          },
-          geometry: {
-            type: 'Point',
-            coordinates: [m.longitude, m.latitude],
-          },
-        })),
-        // Sectors as Polygons
-        ...sectors.map((s) => ({
-          type: 'Feature',
-          properties: {
-            id: s.id,
-            name: s.name,
-            status: s.status,
-            assignedTeam: s.assignedTeam,
-            areaKm2: s.areaKm2,
-            notes: s.notes,
-          },
-          geometry: {
-            type: 'Polygon',
-            coordinates: [s.coordinates.map((pt) => [pt[1], pt[0]])],
-          },
-        })),
+        // Explicit [longitude, latitude] conversion and closed CCW sector rings.
+        ...markers.map(markerFeature),
+        ...sectors.map(sectorFeature),
         // Active Peers as Points
         ...peers.map((p) => ({
           type: 'Feature',
@@ -335,13 +291,13 @@ export default function App() {
           },
           geometry: {
             type: 'Point',
-            coordinates: [p.longitude, p.latitude],
+            coordinates: toGeoPosition([p.latitude, p.longitude]),
           },
         })),
       ],
     };
 
-    const blob = new Blob([JSON.stringify(copSnapshot, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(copSnapshot, null, 2)], { type: 'application/geo+json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -379,11 +335,9 @@ export default function App() {
           sectors={sectors}
           activeRoute={activeRoute}
           tileMode={tileMode}
-          isCompassMode={isCompassMode}
-          compassHeading={compassHeading}
           isSosActive={isSosActive}
           centerTrigger={centerTrigger}
-          onMapClickOrLongPress={handleMapClickOrLongPress}
+          onMapCenterPlacement={handleMapCenterPlacement}
           onSelectMarker={() => {}}
           onSelectSector={setSelectedSector}
           onDeleteMarker={handleDeleteMarker}
@@ -429,15 +383,6 @@ export default function App() {
             <Navigation className="w-6 h-6 text-emerald-400" />
           </button>
 
-          {/* Drop Operational Pin FAB */}
-          <button
-            onClick={() => setPendingDropCoords({ lat: userLocation.lat, lng: userLocation.lng })}
-            title="Drop marker at device fix or demonstration origin"
-            className="w-14 h-14 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white shadow-2xl shadow-sky-950/60 flex items-center justify-center transition-all active:scale-95 border-2 border-sky-400"
-          >
-            <Plus className="w-8 h-8" />
-          </button>
-
           {/* Emergency SOS Panic Beacon FAB (Extra Large 64dp for Instant Emergency Access) */}
           <button
             onClick={handleToggleSos}
@@ -454,7 +399,7 @@ export default function App() {
         </div>
 
         {/* Quick Help & Operational HUD Overlay on Bottom-Left */}
-        <div className="absolute bottom-6 left-5 z-[1000] pointer-events-auto hidden sm:flex flex-col gap-2">
+        <div className="absolute bottom-24 left-5 z-[1000] pointer-events-auto hidden sm:flex flex-col gap-2">
           <div className="bg-zinc-950/90 backdrop-blur-md border border-zinc-800/80 rounded-xl p-3 shadow-lg max-w-[260px] text-xs font-mono">
             <div className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider mb-1 flex items-center justify-between">
               <span>DEMONSTRATION SECTORS</span>
