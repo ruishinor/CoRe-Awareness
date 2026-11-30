@@ -135,10 +135,10 @@ function LocalWorkspace() {
     if(userLocation.source==='manual')targets.push({id:'manual',label:'Manually reported position',target:{kind:'point',position:[userLocation.lng,userLocation.lat]}});
     return targets;
   }
-  function incorporateService(lat:number,lng:number,notes:string,reference:string){
+  function incorporateService(lat:number,lng:number,notes:string,reference:string,serviceSourceId:string){
     if(demo||!isMapLatLng(lat,lng)||notes.length>2000)return false;
     const at=Date.now();
-    const marker:typeof workspace.markers[number]={id:newId(),type:'INFORMATION',latitude:lat,longitude:lng,createdBy:ACTOR,timestamp:at,remarks:notes,freeNotes:notes,observation:observation('import',null,at,ACTOR,reference)};
+    const marker:typeof workspace.markers[number]={id:newId(),type:'INFORMATION',latitude:lat,longitude:lng,createdBy:ACTOR,timestamp:at,remarks:notes,freeNotes:notes,observation:{...observation('import',null,at,ACTOR,reference),serviceSourceId}};
     return commit(w=>({...w,markers:[marker,...w.markers],changes:[...w.changes,change('marker','create',null,marker,at)]}));
   }
   function exportHandover(){
