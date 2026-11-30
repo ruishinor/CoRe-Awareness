@@ -4,7 +4,7 @@ import type {OfflineState} from '../domain/useOffline';
 import { MAX_BACKUP_BYTES } from '../domain/workspace';
 interface Props {
   onClose:()=>void;
-  onImportCustomGeoJson:(name:string,data:unknown)=>{sectors:number;markers:number;skippedDemoPeers:number};
+  onImportCustomGeoJson:(name:string,data:unknown,asAreas?:boolean)=>{sectors:number;areas:number;markers:number;skippedDemoPeers:number};
   onExportCop:()=>void;
   demo:boolean;
   onExportWorkspace:()=>void;
@@ -16,6 +16,7 @@ interface Props {
 }
 export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,demo,onExportWorkspace,onRestoreWorkspace,onReset,onDelete,recoveryRaw,offline}:Props) {
   const [status,setStatus]=useState('');
+  const [asAreas,setAsAreas]=useState(false);
   async function importFile(e:React.ChangeEvent<HTMLInputElement>,backup:boolean) {
     const file=e.target.files?.[0];e.target.value='';
     if(!file)return;
@@ -23,7 +24,7 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
     try{
       const data:unknown=JSON.parse(await file.text());
       if(backup){onRestoreWorkspace(data);setStatus('Workspace restored.');}
-      else{const result=onImportCustomGeoJson(file.name,data);setStatus('Saved '+result.sectors+' sector(s) and '+result.markers+' marker(s). Ignored '+result.skippedDemoPeers+' simulated peer point(s).');}
+      else{const result=onImportCustomGeoJson(file.name,data,asAreas);setStatus('Saved '+result.sectors+' sector(s) and '+result.markers+' marker(s). '+result.areas+' geographical area(s). Ignored '+result.skippedDemoPeers+' simulated peer point(s).');}
     }catch(e){setStatus('Not imported. '+(e instanceof Error?e.message:'File read error.'));}
   }
   function exportRecovery(){
@@ -36,6 +37,7 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
       <p className="text-sm text-amber-300">Single browser/device only. No transmission or encryption at rest. Export a backup before clearing browser data.</p>
       <OfflineCoveragePanel offline={offline}/>
       {demo?<p className="text-sm">Fictional demo is read only. Switch to local workspace to edit or restore.</p>:<>
+        <label className="flex gap-2 items-center min-h-[44px] text-sm"><input type="checkbox" checked={asAreas} onChange={e=>setAsAreas(e.target.checked)}/>Import unclassified polygons as general areas</label>
         <label className="block text-sm">Import GeoJSON map features (adds new objects)<input className="block mt-2 w-full text-xs" type="file" accept=".geojson,.json" onChange={e=>void importFile(e,false)}/></label>
         <p className="text-xs text-zinc-400">Simple polygons and classified points. Map interchange assigns new IDs and is not a complete workspace backup. Restore accepts older local backups and local handovers; it does not join a shared session.</p>
         <label className="block text-sm">Restore workspace or local handover JSON (replaces local data)<input className="block mt-2 w-full text-xs" type="file" accept=".json" onChange={e=>void importFile(e,true)}/></label>

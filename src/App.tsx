@@ -16,7 +16,7 @@ import {
   ChatMessage, 
   CalculatedRoute, 
   MapTileMode,
-  MarkerType, MarkerDetails, Contact
+  MarkerType, MarkerDetails, Contact, GeographicArea
 } from './types/cop';
 import { 
   BASE_OPERATIONAL_CENTER, 
@@ -26,10 +26,13 @@ import {
   INITIAL_CHAT 
 } from './data/initialData';
 import { calculateDirectLine, formatCoordinates } from './utils/geoUtils';
-import { isMapLatLng, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition } from './utils/sectorGeoJson';
+import { isMapLatLng, areaFeature, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition, normalizeSectorRing, sectorAreaKm2 } from './utils/sectorGeoJson';
 import { startSosAlarm, stopSosAlarm, playRadioChirp } from './utils/audioAlert';
+import {PlaceSearch} from './components/PlaceSearch';
+import type {SearchResult} from './domain/placeSearch';
 import { TopStatusBar } from './components/TopStatusBar';
 import { SharedWorkspace } from './components/SharedWorkspace';
+import type {AreaDraft} from './components/AreaTools';
 import { TacticalMap } from './components/TacticalMap';
 import { MarkerSelectionSheet } from './components/MarkerSelectionSheet';
 import { BroadcastChatSheet } from './components/BroadcastChatSheet';
@@ -81,7 +84,7 @@ function LocalWorkspace() {
   const [mapTarget,setMapTarget]=useState<{lat:number;lng:number}|null>(null);
 
   // UI Modal / Bottom Sheet States
-  const [pendingDropCoords, setPendingDropCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [pendingDropCoords, setPendingDropCoords] = useState<{ lat: number; lng: number; search?:SearchResult } | null>(null);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isElevationOpen, setIsElevationOpen] = useState(false);
   const [isOfflineOpen, setIsOfflineOpen] = useState(false);
@@ -184,7 +187,7 @@ function LocalWorkspace() {
   const handleDropMarker=useCallback((type:MarkerType,remarks:string,details:MarkerDetails)=>{
     if(demo||!pendingDropCoords)return false;
     const at=Date.now();
-    const marker={id:newId(),type,latitude:pendingDropCoords.lat,longitude:pendingDropCoords.lng,createdBy:ACTOR,timestamp:at,remarks,...details,observation:observation('manual',at,at)};
+    const marker={id:newId(),type,latitude:pendingDropCoords.lat,longitude:pendingDropCoords.lng,createdBy:ACTOR,timestamp:at,remarks,...details,observation:pendingDropCoords.search?observation('import',null,at,ACTOR,'© Kartverket (CC BY 4.0) — '+pendingDropCoords.search.label):observation('manual',at,at)};
     if(!commit(w=>({...w,markers:[marker,...w.markers],changes:[...w.changes,change('marker','create',null,marker,at)]})))return false;
     setPendingDropCoords(null);playRadioChirp(false);return true;
   },[demo,pendingDropCoords,commit]);
@@ -272,17 +275,39 @@ function LocalWorkspace() {
       setSelectedSectorId(null);setActiveRoute(null);
     }
   },[demo,commit]);
-  const handleImportCustomGeoJson=useCallback((fileName:string,data:unknown)=>{
+  function saveArea(draft:AreaDraft){
+    if(demo)return false;
+    return commit(w=>{
+      const coordinates=normalizeSectorRing(draft.coordinates.map(toGeoPosition)),areaKm2=sectorAreaKm2(coordinates),at=Date.now();
+      if(draft.sector){
+        const before=w.sectors.find(s=>s.id===draft.id);if(!before)throw Error('Sector no longer exists.');
+        const changed=JSON.stringify(before.coordinates)!==JSON.stringify(coordinates);
+        const after={...before,name:draft.name,coordinates,areaKm2,status:changed?'unsearched' as const:before.status,observation:{...before.observation,modifiedAt:at}};
+        return {...w,sectors:w.sectors.map(s=>s.id===draft.id?after:s),changes:[...w.changes,change('sector','edit',before,after,at)]};
+      }
+      const before=w.areas.find(a=>a.id===draft.id);
+      const after:GeographicArea={id:draft.id,name:draft.name,purpose:draft.purpose,notes:draft.notes,coordinates,areaKm2,color:draft.color,fillOpacity:draft.fillOpacity,visible:draft.visible,observation:before?{...before.observation,modifiedAt:at}:observation('manual',at,at)};
+      const displayOnly=before&&JSON.stringify({...before,fillOpacity:0,visible:false,observation:null})===JSON.stringify({...after,fillOpacity:0,visible:false,observation:null});
+      if(displayOnly&&before)after.observation=before.observation;
+      return {...w,areas:before?w.areas.map(a=>a.id===after.id?after:a):[...w.areas,after],changes:displayOnly?w.changes:[...w.changes,change('area',before?'edit':'create',before??null,after,at)]};
+    });
+  }
+  function deleteArea(id:string){
+    if(demo||!window.confirm('Delete this geographical area? Change history retains the deletion.'))return false;
+    return commit(w=>{const before=w.areas.find(a=>a.id===id);if(!before)throw Error('Area no longer exists.');return {...w,areas:w.areas.filter(a=>a.id!==id),changes:[...w.changes,change('area','delete',before,null)]};});
+  }
+  const handleImportCustomGeoJson=useCallback((fileName:string,data:unknown,asAreas=false)=>{
     if(demo)throw new Error('Switch to the local workspace first.');
-    const input=data as {metadata?:{demonstration?:boolean};features?:{properties?:{timestamp?:number}}[]};
+    const input=data as {metadata?:{demonstration?:boolean};features?:{properties?:{timestamp?:number;sourceReference?:unknown}}[]};
     if(input?.metadata?.demonstration===true)throw new Error('Demonstration exports cannot enter the local workspace.');
-    const at=Date.now(),parsed=parseMapGeoJson(data,fileName,newId(),at,true);
-    const markers=parsed.markers.map(m=>({...m,observation:observation('import',input.features?.[Number(m.id.split('-').pop())]?.properties?.timestamp??null,at,ACTOR,fileName)}));
+    const at=Date.now(),parsed=parseMapGeoJson(data,fileName,newId(),at,true,asAreas);
+    const markers=parsed.markers.map(m=>{const p=input.features?.[Number(m.id.split('-').pop())]?.properties;const ref=typeof p?.sourceReference==='string'&&p.sourceReference.startsWith('© Kartverket')?p.sourceReference.slice(0,1000):fileName;return {...m,observation:observation('import',p?.timestamp??null,at,ACTOR,ref)};});
     const sectors=parsed.sectors.map(s=>({...s,observation:observation('import',null,at,ACTOR,fileName)}));
-    if(!commit(w=>({...w,markers:[...markers,...w.markers],sectors:[...sectors,...w.sectors],changes:[...w.changes,...markers.map(m=>change('marker','import',null,m,at)),...sectors.map(s=>change('sector','import',null,s,at))]})))throw new Error('Storage commit failed; nothing imported.');
-    return {markers:markers.length,sectors:sectors.length,skippedDemoPeers:parsed.skippedDemoPeers};
+    const areas=parsed.areas.map(a=>({...a,observation:observation('import',null,at,ACTOR,fileName)}));
+    if(!commit(w=>({...w,markers:[...markers,...w.markers],sectors:[...sectors,...w.sectors],areas:[...areas,...w.areas],changes:[...w.changes,...markers.map(m=>change('marker','import',null,m,at)),...sectors.map(s=>change('sector','import',null,s,at)),...areas.map(a=>change('area','import',null,a,at))]})))throw new Error('Storage commit failed; nothing imported.');
+    return {markers:markers.length,sectors:sectors.length,areas:areas.length,skippedDemoPeers:parsed.skippedDemoPeers};
   },[demo,commit]);
-  const handleExportCop=()=>downloadJson({type:'FeatureCollection',metadata:{demonstration:demo,exportedAt:new Date().toISOString(),author:ACTOR},features:[...markers.map(markerFeature),...sectors.map(sectorFeature)]},'Core-Awareness-map.geojson');
+  const handleExportCop=()=>downloadJson({type:'FeatureCollection',metadata:{demonstration:demo,exportedAt:new Date().toISOString(),author:ACTOR},features:[...markers.map(markerFeature),...sectors.map(sectorFeature),...(demo?[]:workspace.areas.map(areaFeature))]},'Core-Awareness-map.geojson');
   const handleManualPosition=useCallback((lat:number,lng:number)=>{
     if(demo||!isMapLatLng(lat,lng)||!window.confirm('Use the selected pin location as a manually reported position (not GPS)?'))return;
     if(commit(w=>({...w,manualPosition:{lat,lng,source:'manual',observedAt:Date.now(),altitude:null,accuracy:null}})))setActiveRoute(null);
@@ -317,6 +342,7 @@ function LocalWorkspace() {
       </div>}
       />
 
+      {!demo&&<PlaceSearch markers={workspace.markers} offline={offline.localMap} onCenter={r=>setMapTarget({lat:r.lat,lng:r.lng})} onCreate={r=>{if(r.source==='Kartverket')setPendingDropCoords({lat:r.lat,lng:r.lng,search:r});}} onOpen={id=>{setSelectedMarkerId(id);setFieldOpen(true);}}/>}
       {error&&!fieldOpen&&!pendingDropCoords&&!isChatOpen&&!isElevationOpen&&!isOfflineOpen&&!selectedSector&&!isAndroidCodeOpen&&<div role="alert" className="relative z-[1100] bg-red-950 text-red-100 p-2 text-xs">{error} <button className="underline" onClick={()=>location.reload()}>Reload</button></div>}
       {/* Main Interactive Map Canvas */}
       <main className="relative isolate flex-1 w-full min-h-[240px] overflow-hidden">
@@ -328,6 +354,9 @@ function LocalWorkspace() {
           peers={peers}
           markers={markers}
           sectors={sectors}
+          areas={demo?undefined:workspace.areas}
+          onSaveArea={saveArea}
+          onDeleteArea={deleteArea}
           activeRoute={activeRoute}
           tileMode={tileMode}
           localMap={offline.localMap}
@@ -404,6 +433,7 @@ function LocalWorkspace() {
           coordinates={pendingDropCoords}
           onClose={() => setPendingDropCoords(null)}
           contacts={workspace.contacts}
+          initialDetails={pendingDropCoords.search?{savedName:pendingDropCoords.search.label.slice(0,256),address:pendingDropCoords.search.detail? (pendingDropCoords.search.label+' · '+pendingDropCoords.search.detail).slice(0,500):pendingDropCoords.search.label.slice(0,500)}:undefined}
           onDropMarker={handleDropMarker}
         />
         </ModalBoundary>

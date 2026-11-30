@@ -139,17 +139,18 @@ interface MarkerSelectionSheetProps {
   coordinates: { lat: number; lng: number };
   onClose: () => void;
   contacts: Contact[];
+  initialDetails?: MarkerDetails;
   onDropMarker: (type: MarkerType, remarks: string,details:MarkerDetails) => boolean;
 }
 
 export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
   coordinates,
   onClose,
-  onDropMarker,contacts,
+  onDropMarker,contacts,initialDetails,
 }) => {
-  const [selectedType, setSelectedType] = useState<MarkerType>('HAZARD');
+  const [selectedType, setSelectedType] = useState<MarkerType>(initialDetails?'REFERENCE':'HAZARD');
   const [remarks, setRemarks] = useState('');
-  const [attributes,setAttributes]=useState<MarkerDetails>({priority:'ROUTINE'});
+  const [attributes,setAttributes]=useState<MarkerDetails>({priority:'ROUTINE',...initialDetails});
   const [selectedPresets,setSelectedPresets]=useState<string[]>([]);
   const summary=composeNotes(selectedPresets,remarks);
 
