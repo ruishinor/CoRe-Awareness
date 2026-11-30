@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/release-assurance.yml'
       - 'scripts/release-assurance.py'
+      - 'tests/release-assurance-browser.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,3 +58,15 @@ jobs:
             } finally {await browser.close();}
           })().catch(e=>{console.error(e.message);process.exitCode=1});
           JS
+      - name: Targeted local rendering and state regression
+        run: |
+          bun run build
+          bun run preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/core-assurance-preview.log" 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
+          for i in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4173/ >/dev/null
+          NODE_PATH="$RUNNER_TEMP/core-assurance-browser/node_modules" node tests/release-assurance-browser.cjs
