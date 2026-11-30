@@ -52,7 +52,7 @@ function time(x:unknown): x is number {return typeof x==='number'&&Number.isSafe
 function num(x:unknown): x is number {return typeof x==='number'&&Number.isFinite(x);}
 function one(x:unknown,values:string[]):boolean {return str(x)&&values.includes(x);}
 function coords(lat:unknown,lng:unknown):boolean {return num(lat)&&num(lng)&&isMapLatLng(lat,lng);}
-function meta(x:unknown) {const m=obj(x);check(id(m.creator)&&one(m.source,['manual','import','local'])&&(m.observedAt===null||time(m.observedAt))&&time(m.modifiedAt)&&m.uncertainty==='unverified'&&(m.reference===undefined||str(m.reference)),'Invalid observation provenance');}
+function meta(x:unknown) {const m=obj(x);check(id(m.creator)&&one(m.source,['manual','import','local'])&&(m.observedAt===null||time(m.observedAt))&&time(m.modifiedAt)&&m.uncertainty==='unverified'&&(m.reference===undefined||str(m.reference))&&(m.serviceSourceId===undefined||(typeof m.serviceSourceId==='string'&&m.serviceSourceId.length<=100&&/^[a-z0-9-]+$/.test(m.serviceSourceId))),'Invalid observation provenance');}
 function uniqueStrings(x:unknown,max:number):x is string[]{return Array.isArray(x)&&x.length<=max&&x.every(v=>id(v))&&new Set(x).size===x.length;}
 function contact(x:unknown){const c=obj(x);check(id(c.id)&&id(c.name)&&['role','phone','email','notes'].every(k=>str(c[k])&&(c[k] as string).length<=2000),'Invalid contact');}
 function marker(x:unknown) {const m=obj(x);check(id(m.id)&&one(m.type,[...LOCAL_MARKER_TYPES])&&coords(m.latitude,m.longitude)&&str(m.createdBy)&&time(m.timestamp)&&str(m.remarks)&&(m.resolvedAt===undefined||time(m.resolvedAt))&&(m.priority===undefined||one(m.priority,['CRITICAL','HIGH','ROUTINE']))&&(m.elevationMeters===undefined||num(m.elevationMeters)),'Invalid marker');
