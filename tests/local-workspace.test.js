@@ -41,6 +41,11 @@ test('failed writes and deletes retain original; stale writer is rejected',()=>{
   storage.fail=false;writeWorkspace(storage,raw,{...w,revision:1});
   assert.throws(()=>writeWorkspace(storage,raw,w),/another tab/);
 });
+test('oversize snapshot is rejected without overwriting the previous recoverable backup',()=>{
+  const storage=new Store(),w=emptyWorkspace(),raw=writeWorkspace(storage,null,w);
+  assert.throws(()=>writeWorkspace(storage,raw,{...w,markers:[{...marker,remarks:'x'.repeat(5*1024*1024)}]}),/backup limit/);
+  assert.equal(storage.raw,raw);
+});
 test('explicit unknown, manual, demo and stale telemetry states',()=>{
   assert.equal(locationStatus(unavailable,100),'unavailable');
   const p={lat:59,lng:10,altitude:null,accuracy:null,source:'device',observedAt:100};
