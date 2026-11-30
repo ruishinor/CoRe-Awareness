@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { MapPin } from 'lucide-react';
+import {PILOT,type PilotPackage} from '../domain/offlineGeography';
 import { 
   MapMarker, 
   PeerLocation, 
@@ -29,6 +30,8 @@ interface TacticalMapProps {
   sectors: OperationalSector[];
   activeRoute: CalculatedRoute | null;
   tileMode: MapTileMode;
+  localMap?:boolean;
+  offlinePackage?:PilotPackage|null;
   isSosActive: boolean;
   centerTrigger?: number;
   onMapCenterPlacement: (lat: number, lng: number) => void;
@@ -53,6 +56,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   sectors,
   activeRoute,
   tileMode,
+  localMap=false,
+  offlinePackage=null,
   isSosActive,
   centerTrigger,
   onMapCenterPlacement,
@@ -67,6 +72,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const [coverage,setCoverage]=useState('Map not verified');
   
   // Independent layer groups to prevent popup destruction during periodic BFT updates
   const sectorsGroupRef = useRef<L.LayerGroup | null>(null);
@@ -91,7 +97,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     // Custom tactical dark zoom control on bottom left
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
-    // The tile effect below handles opt-in shared-mode basemaps.
+    map.createPane('offlineGeography');
+    map.getPane('offlineGeography')!.style.zIndex='250';
+    map.getPane('offlineGeography')!.style.pointerEvents='none';
 
     // Create separate layer groups in correct z-stack order
     sectorsGroupRef.current = L.layerGroup().addTo(map);
@@ -117,22 +125,35 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     };
   }, []);
 
-  // Update Tile Layer when tileMode changes
-  useEffect(() => {
-    if (!mapInstanceRef.current) return;
-    if(tileLayerRef.current) mapInstanceRef.current.removeLayer(tileLayerRef.current);
-    tileLayerRef.current=null;
-    if(!showTiles)return;
-
-    const newUrl = getTileUrl(tileMode);
-    const newLayer = L.tileLayer(newUrl, {
-      maxZoom: 19,
-      attribution: getAttribution(tileMode),
-      className: tileMode === 'dark' ? 'tactical-dark-tiles' : '',
-    }).addTo(mapInstanceRef.current);
-
-    tileLayerRef.current = newLayer;
-  }, [tileMode,showTiles]);
+  // Explicit map source selection. No third-party tile fetching in local mode.
+  useEffect(()=>{
+    const map=mapInstanceRef.current;if(!map)return;
+    if(!localMap&&!showTiles){setCoverage('External basemap disabled');return;}
+    if(!localMap){
+      setCoverage('Online map loading — not verified');
+      const layer=L.tileLayer(getTileUrl(tileMode),{maxZoom:19,attribution:getAttribution(tileMode),className:tileMode==='dark'?'tactical-dark-tiles':''});
+      let failed=false;
+      layer.on('loading',()=>{failed=false;setCoverage('Online map loading — not verified');});
+      layer.on('tileerror',()=>{failed=true;setCoverage('Online map incomplete or unavailable');});
+      layer.on('load',()=>setCoverage(failed?'Online map incomplete or unavailable':'Online tiles loaded for current view'));
+      layer.addTo(map);tileLayerRef.current=layer;
+      return()=>{layer.remove();tileLayerRef.current=null;};
+    }
+    if(!offlinePackage){setCoverage('No offline geographical coverage');return;}
+    const [w,s,e,n]=PILOT.bounds,bounds=L.latLngBounds([s,w],[n,e]);
+    const group=L.layerGroup().addTo(map);
+    const renderer=L.canvas({pane:'offlineGeography',padding:0.1});
+    for(const f of offlinePackage.features){
+      const color=f.properties.kind==='water'?'#38bdf8':f.properties.kind==='path'?'#a3a3a3':'#e2e8f0';
+      L.polyline(f.geometry.coordinates.map(([lon,lat]):[number,number]=>[lat,lon]),{pane:'offlineGeography',renderer,color,weight:f.properties.kind==='road'?2:1.5,interactive:false}).addTo(group);
+    }
+    L.rectangle(bounds,{pane:'offlineGeography',renderer,color:'#fbbf24',dashArray:'5 5',weight:2,fill:false,interactive:false}).addTo(group);
+    const attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ODbL 1.0';
+    map.attributionControl.addAttribution(attribution);
+    const update=()=>{const view=map.getBounds();setCoverage(bounds.contains(view)?'Offline pilot · selected features only':bounds.intersects(view)?'Partial coverage · outside pilot is blank':'Outside offline pilot · no geographical coverage');};
+    map.on('moveend zoomend resize',update);update();
+    return()=>{map.off('moveend zoomend resize',update);group.remove();renderer.remove();map.attributionControl.removeAttribution(attribution);};
+  },[tileMode,localMap,offlinePackage,showTiles]);
 
   // Handle Center Map on User trigger
   useEffect(() => {
@@ -470,6 +491,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           Map: north-up · 0°
         </span>
         <span className="text-[10px] text-zinc-400 bg-zinc-950/80 px-1.5 rounded">Device heading unavailable</span>
+        <span role="status" className="text-[10px] max-w-[135px] text-amber-200 bg-zinc-950/90 px-1.5 py-1 rounded">{coverage}</span>
+        {localMap&&offlinePackage&&<button className="pointer-events-auto bg-zinc-900 border border-zinc-700 rounded p-2 text-xs" onClick={()=>{const [w,s,e,n]=PILOT.bounds;mapInstanceRef.current?.fitBounds([[s,w],[n,e]],{padding:[30,30]});}}>Show pilot</button>}
       </div>
     </div>
   );
