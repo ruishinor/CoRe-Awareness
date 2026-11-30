@@ -134,7 +134,7 @@ export default function App() {
     if(userLocation.source!=='unavailable')setCenterTrigger(Date.now());
   }, [userLocation.source]);
 
-  // Explicit placement at the north-up map crosshair. Gestures do not create markers.
+  // Explicit placement at the north-up map pin. Gestures do not create markers.
   const handleMapCenterPlacement = useCallback((lat: number, lng: number) => {
     if (demo || !isMapLatLng(lat, lng)) return;
     setPendingDropCoords({ lat, lng });
@@ -241,7 +241,7 @@ export default function App() {
   },[demo,commit]);
   const handleExportCop=()=>downloadJson({type:'FeatureCollection',metadata:{demonstration:demo,exportedAt:new Date().toISOString(),author:ACTOR},features:[...markers.map(markerFeature),...sectors.map(sectorFeature)]},'Core-Awareness-map.geojson');
   const handleManualPosition=useCallback((lat:number,lng:number)=>{
-    if(demo||!isMapLatLng(lat,lng)||!window.confirm('Use crosshair as a manually reported position (not GPS)?'))return;
+    if(demo||!isMapLatLng(lat,lng)||!window.confirm('Use the selected pin location as a manually reported position (not GPS)?'))return;
     if(commit(w=>({...w,manualPosition:{lat,lng,source:'manual',observedAt:Date.now(),altitude:null,accuracy:null}})))setActiveRoute(null);
   },[demo,commit]);
 
