@@ -1,3 +1,4 @@
+import {ServiceAttachmentList} from './ServiceAttachmentList';
 import React,{useEffect,useRef,useState} from 'react';
 import L from 'leaflet';
 import type {GeographicArea,OperationalSector} from '../types/cop';
@@ -5,12 +6,12 @@ import {normalizeSectorRing,sectorAreaKm2,toGeoPosition,isMapLatLng,type LatLng}
 import {AdaptiveNotes} from './MarkerSelectionSheet';
 
 export type AreaDraft={id:string;name:string;purpose:string;notes:string;color:string;fillOpacity:number;visible:boolean;coordinates:LatLng[];sector:boolean};
-type Props={map:L.Map;areas:GeographicArea[];sectors:OperationalSector[];onSave:(draft:AreaDraft)=>boolean;onDelete:(id:string)=>boolean;onEditing:(editing:boolean)=>void;onClose?:()=>void};
+type Props={map:L.Map;areas:GeographicArea[];sectors:OperationalSector[];onSave:(draft:AreaDraft)=>boolean;onDelete:(id:string)=>boolean;onRemoveServiceAttachment?:(target:string,id:string)=>boolean;onEditing:(editing:boolean)=>void;onClose?:()=>void};
 const button='min-h-[44px] px-2 py-1 border border-zinc-600 bg-zinc-800 rounded text-sm text-zinc-100 disabled:opacity-50';
 const field='block w-full min-h-[44px] rounded bg-zinc-950 border border-zinc-600 px-2 py-1 text-base';
 const initial=():AreaDraft=>({id:crypto.randomUUID(),name:'',purpose:'',notes:'',color:'#0891b2',fillOpacity:.22,visible:true,coordinates:[],sector:false});
 function validate(d:AreaDraft){try{const ring=normalizeSectorRing(d.coordinates.map(toGeoPosition));return {ring,size:sectorAreaKm2(ring),error:''};}catch(e){return {ring:null,size:0,error:e instanceof Error?e.message:'Invalid area'};}}
-export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
+export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing,onRemoveServiceAttachment}:Props){
  const [open,setOpen]=useState(false),[draft,setDraft]=useState<AreaDraft|null>(null),[selected,setSelected]=useState<number|null>(null),[error,setError]=useState('');
  const layer=useRef<L.LayerGroup|null>(null),preview=useRef<L.LayerGroup|null>(null);
  const editing=Boolean(draft);
@@ -56,6 +57,7 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  <div className="flex items-center justify-between"><strong>Areas and boundaries</strong><button className={button} onClick={()=>setOpen(false)}>Close</button></div>
  <button className={button+' w-full'} onClick={()=>begin(initial())}>Create area</button>
  {areas.map(a=><div key={a.id} className="border border-zinc-700 rounded p-2 space-y-1"><strong className="break-words">{a.name}</strong><p className="text-xs">{a.areaKm2.toFixed(3)} km² · {a.purpose||'General area'}</p>
+ <ServiceAttachmentList items={a.serviceAttachments} onRemove={onRemoveServiceAttachment?id=>onRemoveServiceAttachment('area:'+a.id,id):undefined}/>
  <label className="flex items-center gap-2 min-h-[44px]"><input type="checkbox" checked={a.visible} onChange={e=>onSave({...a,sector:false,visible:e.target.checked})}/>Show area</label>
  <label className="block text-sm">Fill opacity {Math.round(a.fillOpacity*100)}%<input type="range" className="block w-full min-h-[44px]" min={0} max={100} value={Math.round(a.fillOpacity*100)} onChange={e=>onSave({...a,sector:false,fillOpacity:Number(e.target.value)/100})}/></label>
  <div className="flex flex-wrap gap-1"><button className={button} onClick={()=>editArea(a)}>Edit {a.name}</button><button className={button} onClick={()=>map.fitBounds(L.latLngBounds(a.coordinates),{padding:[50,50],maxZoom:17,animate:false})}>Fit area</button><button className={button+' text-red-200'} onClick={()=>onDelete(a.id)}>Delete area</button></div></div>)}
