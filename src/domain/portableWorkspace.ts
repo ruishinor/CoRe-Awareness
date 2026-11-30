@@ -12,9 +12,11 @@ const object=(v:unknown):Record<string,unknown>=>v!==null&&typeof v==='object'&&
 const keys=(v:Record<string,unknown>,allowed:string[])=>{if(Object.keys(v).some(k=>!allowed.includes(k)))fail('Unsupported package fields.');};
 const array=(v:unknown):unknown[]=>Array.isArray(v)?v:fail('Expected package record collection.');
 const bounded=(raw:unknown)=>{if(new TextEncoder().encode(JSON.stringify(raw)).byteLength>MAX_BACKUP_BYTES)fail('Package exceeds the 5 MB limit.');};
-const attribution=(m:ObservationMeta)=>m.reference?.startsWith('© Kartverket')?m.reference:directoryServiceReference(m.reference);
+const attribution=(m:ObservationMeta)=>m.reference?.startsWith('© Kartverket')?m.reference:directoryServiceReference(m.reference,m.serviceSourceId);
 function copyMeta(m:ObservationMeta,include:boolean,at:number):ObservationMeta{
- return include?{creator:m.creator,source:m.source,observedAt:m.observedAt,modifiedAt:m.modifiedAt,uncertainty:'unverified',reference:m.reference}:{creator:'Exported record',source:'import',observedAt:null,modifiedAt:at,uncertainty:'unverified',reference:attribution(m)};
+ const publicRef=directoryServiceReference(m.reference,m.serviceSourceId);
+ const serviceIdentity=publicRef&&m.serviceSourceId?{serviceSourceId:m.serviceSourceId}:{};
+ return include?{creator:m.creator,source:m.source,observedAt:m.observedAt,modifiedAt:m.modifiedAt,uncertainty:'unverified',reference:m.reference,...serviceIdentity}:{creator:'Exported record',source:'import',observedAt:null,modifiedAt:at,uncertainty:'unverified',reference:attribution(m),...serviceIdentity};
 }
 function copyMarker(m:Observed<MapMarker>,contactIds:Set<string>,notes:boolean,meta:boolean,at:number):Observed<MapMarker>{
  return {id:m.id,type:m.type,latitude:m.latitude,longitude:m.longitude,createdBy:meta?m.createdBy:'Exported record',timestamp:meta?m.timestamp:0,remarks:notes?m.remarks:'',resolvedAt:m.resolvedAt,elevationMeters:m.elevationMeters,priority:m.priority,supportingPurposes:m.supportingPurposes?.slice(),noteSuggestions:notes?m.noteSuggestions?.slice():undefined,freeNotes:notes?m.freeNotes:undefined,contactIds:m.contactIds?.filter(id=>contactIds.has(id)),savedName:m.savedName,address:m.address,referenceState:m.referenceState,observation:copyMeta(m.observation,meta,at)};
@@ -71,7 +73,7 @@ export function applyPackage(current:Workspace,input:unknown,mode:'add'|'replace
  if(mode!=='view')for(const c of records.contacts){const existing=existingContacts.get(c.id);if(existing&&JSON.stringify(copyContact(existing,true))!==JSON.stringify(c))fail('Contact ID conflicts with an existing contact. No records were imported.');}
  const reattribute=<T extends {observation:ObservationMeta}>(v:T):T=>{
    const m=v.observation,ref=publicServiceReference(m.reference)??[attribution(m),'Portable package '+p.exportedAt+' · original source '+m.source,m.reference&&!attribution(m)?m.reference:undefined].filter(Boolean).join(' · ');
-   return {...v,observation:observation('import',m.observedAt,at,m.creator,ref)};
+   return {...v,observation:{...observation('import',m.observedAt,at,m.creator,ref),...(directoryServiceReference(m.reference,m.serviceSourceId)&&m.serviceSourceId?{serviceSourceId:m.serviceSourceId}:{})}};
  };
  const novel=<T extends {id:string;observation:ObservationMeta}>(incoming:T[],old:T[])=>incoming.filter(v=>!old.some(x=>x.id===v.id)).map(reattribute);
  const markers=mode==='view'?[]:novel(records.markers,base.markers),sectors=mode==='view'?[]:novel(records.sectors,base.sectors),areas=mode==='view'?[]:novel(records.areas,base.areas),contacts=mode==='view'?[]:records.contacts.filter(c=>!existingContacts.has(c.id));
