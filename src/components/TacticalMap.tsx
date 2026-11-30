@@ -18,6 +18,11 @@ interface TacticalMapProps {
   userLocation: LocationState;
   locationStatus: ReturnType<typeof locationStatus>;
   demo: boolean;
+  sharedMode?: boolean;
+  showTiles?: boolean;
+  readOnly?: boolean;
+  allowDelete?: boolean;
+  sharedLocations?: {actor:string;name:string;lat:number;lng:number;accuracy:number;observedAt:number;receivedAt:number}[];
   onManualPosition: (lat:number,lng:number)=>void;
   peers: PeerLocation[];
   markers: MapMarker[];
@@ -37,6 +42,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   userLocation,
   locationStatus: status,
   demo,
+  sharedMode=false,
+  showTiles=true,
+  readOnly=false,
+  allowDelete=true,
+  sharedLocations,
   onManualPosition,
   peers,
   markers,
@@ -52,7 +62,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onRouteToMarker,
 }) => {
   const [placementMode, setPlacementMode] = useState<'marker' | 'manual' | null>(null);
-  useEffect(() => { if (demo) { setPlacementMode(null); setPlacementError(null); } }, [demo]);
+  useEffect(() => { if (demo || readOnly) { setPlacementMode(null); setPlacementError(null); } }, [demo,readOnly]);
   const [placementError, setPlacementError] = useState<string | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -81,15 +91,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     // Custom tactical dark zoom control on bottom left
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
-    // Initial tile layer
-    const tileUrl = getTileUrl(tileMode);
-    const tileLayer = L.tileLayer(tileUrl, {
-      maxZoom: 19,
-      attribution: getAttribution(tileMode),
-      className: tileMode === 'dark' ? 'tactical-dark-tiles' : '',
-    }).addTo(map);
-
-    tileLayerRef.current = tileLayer;
+    // The tile effect below handles opt-in shared-mode basemaps.
 
     // Create separate layer groups in correct z-stack order
     sectorsGroupRef.current = L.layerGroup().addTo(map);
@@ -117,8 +119,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
   // Update Tile Layer when tileMode changes
   useEffect(() => {
-    if (!mapInstanceRef.current || !tileLayerRef.current) return;
-    mapInstanceRef.current.removeLayer(tileLayerRef.current);
+    if (!mapInstanceRef.current) return;
+    if(tileLayerRef.current) mapInstanceRef.current.removeLayer(tileLayerRef.current);
+    tileLayerRef.current=null;
+    if(!showTiles)return;
 
     const newUrl = getTileUrl(tileMode);
     const newLayer = L.tileLayer(newUrl, {
@@ -128,7 +132,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     }).addTo(mapInstanceRef.current);
 
     tileLayerRef.current = newLayer;
-  }, [tileMode]);
+  }, [tileMode,showTiles]);
 
   // Handle Center Map on User trigger
   useEffect(() => {
@@ -314,7 +318,14 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       group.addLayer(peerMarker);
     });
-  }, [peers]);
+    for (const loc of sharedLocations??[]) {
+      const dot=L.circleMarker([loc.lat,loc.lng],{radius:7,color:'#fff',weight:2,fillColor:'#0ea5e9',fillOpacity:1});
+      const label=document.createElement('span'); label.textContent=loc.name+' · shared position';
+      dot.bindTooltip(label,{direction:'top'});
+      const info=document.createElement('div');info.textContent=loc.name+' · observed '+new Date(loc.observedAt).toISOString()+' · received '+new Date(loc.receivedAt).toISOString()+' · accuracy ±'+Math.round(loc.accuracy)+' m';
+      dot.bindPopup(info);group.addLayer(dot);
+    }
+  }, [peers,sharedLocations]);
 
   // 4. Render Shared Map Markers (Standard ICS) - only re-renders when markers change
   useEffect(() => {
@@ -367,9 +378,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
           <div class="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-zinc-800">
             <button data-action="measure" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-medium py-1.5 px-2 rounded text-[11px] transition-colors flex items-center justify-center gap-1">
-              Measure direct line
+              ${sharedMode?'View details':'Measure direct line'}
             </button>
-            <button ${demo?'disabled':''} data-action="delete" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 py-1.5 px-2 rounded text-[11px] transition-colors">
+            <button ${demo||readOnly||!allowDelete?'disabled':''} data-action="delete" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 py-1.5 px-2 rounded text-[11px] transition-colors">
               ✕
             </button>
           </div>
@@ -386,7 +397,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         const delBtn = popupContent.querySelector<HTMLButtonElement>('[data-action="delete"]');
         if (routeBtn) {
           routeBtn.onclick = () => {
-            onRouteToMarker(marker);
+            if (sharedMode) onSelectMarker(marker); else onRouteToMarker(marker);
             m.closePopup();
           };
         }
@@ -400,7 +411,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       group.addLayer(m);
     });
-  }, [markers, onDeleteMarker, onRouteToMarker,demo]);
+  }, [markers, onDeleteMarker, onRouteToMarker,onSelectMarker,demo,sharedMode,readOnly,allowDelete]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
@@ -411,18 +422,18 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       />
 
       {/* The tip of the temporary location pin denotes the map center. Pan to position it; no gesture commits a record. */}
-      {!demo && placementMode && <div className="pointer-events-none absolute inset-0 z-[650]" aria-hidden="true">
+      {!demo && !readOnly && placementMode && <div className="pointer-events-none absolute inset-0 z-[650]" aria-hidden="true">
         <svg className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full drop-shadow-lg" width="32" height="40" viewBox="0 0 32 40">
           <path d="M16 39 C12 33 1 22 1 16 A15 15 0 0 1 31 16 C31 22 20 33 16 39Z" fill="#0369a1" stroke="white" strokeWidth="2"/>
           <circle cx="16" cy="15" r="5" fill="white"/>
         </svg>
       </div>}
       <div className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
-        {!demo && !placementMode && <>
+        {!demo && !readOnly && !placementMode && <>
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg flex items-center gap-2" onClick={() => {setPlacementError(null);setPlacementMode('marker');}}><MapPin size={16}/> Add marker</button>
-          <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>
+          {!sharedMode && <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>}
         </>}
-        {!demo && placementMode && <>
+        {!demo && !readOnly && placementMode && <>
           <span className="bg-zinc-950 text-white text-xs p-2 rounded">Move the map to position the pin.</span>
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg" onClick={() => {
             const map = mapInstanceRef.current;
@@ -542,7 +553,7 @@ function getMarkerConfig(type: string) {
       };
     case 'RALLY':
       return {
-        icon: '🎯',
+        icon: '📍',
         label: 'RALLY',
         bgColor: 'bg-purple-600',
         borderColor: 'border-purple-400',
