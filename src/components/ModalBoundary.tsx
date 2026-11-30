@@ -6,8 +6,12 @@ export function ModalBoundary({label,onClose,children,error}:{label:string;onClo
   useLayoutEffect(()=>{
     const dialog=ref.current;
     if(!dialog)return;
+    const opener=document.activeElement;
     dialog.showModal();
-    return ()=>{if(dialog.open)dialog.close();};
+    return ()=>{
+      if(dialog.open)dialog.close();
+      if(opener instanceof HTMLElement && opener.isConnected)opener.focus({preventScroll:true});
+    };
   },[]);
   return <dialog ref={ref} aria-label={label} className="field-modal" onCancel={e=>{e.preventDefault();onClose();}}>{children}{error&&<div role="alert" className="fixed z-[1200] top-0 inset-x-0 bg-red-950 text-red-100 p-3 text-sm">{error}</div>}</dialog>;
 }

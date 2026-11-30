@@ -114,7 +114,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-150">
       <div 
-        className="w-full max-w-lg bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 flex flex-col max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 flex flex-col max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -140,10 +140,10 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
 
         {/* 3-Column Large Touch Target Grid (Minimum 48dp) */}
         <div className="mt-4">
-          <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block mb-2">
+          <p id="marker-category-label" className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block mb-2">
             Choose a record category
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          </p>
+          <div role="group" aria-labelledby="marker-category-label" className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {MARKER_OPTIONS.map((opt) => {
               const isSelected = selectedType === opt.type;
               return (
@@ -176,11 +176,11 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
 
         {/* Field Remarks Input */}
         <div className="mt-4">
-          <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block mb-1.5">
+          <label htmlFor="marker-notes" className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block mb-1.5">
             Notes and details
           </label>
           <input
-            type="text" aria-label="Notes and details"
+            id="marker-notes" type="text"
             value={remarks}
             maxLength={2000}
             onChange={(e) => setRemarks(e.target.value)}
