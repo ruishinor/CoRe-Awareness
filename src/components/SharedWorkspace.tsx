@@ -73,7 +73,7 @@ function SessionView({actor,id,onExit}:{actor:Actor;id:string;onExit:()=>void}){
   function clearPending(expected?:Command){try{if(expected){const raw=localStorage.getItem(storageKey);if(raw!==null&&JSON.parse(raw)?.commandId!==expected.commandId)throw Error('Pending command changed in another tab');}localStorage.removeItem(storageKey);setPending(null);setStorageProblem(false);}catch{setStorageProblem(true);setStatus('Command state could not be cleared. Editing blocked.');}}
   async function send(c:Command){
     try{const receipt=await api<{commandId:string;committed:boolean}>(base+'/commands','POST',c);if(receipt.commandId!==c.commandId||receipt.committed!==true)throw Error('Commit unconfirmed');clearPending(c);setStatus(v=>v.includes('Editing blocked.')?v:'Command committed.');}
-    catch(e){if(e instanceof ApiError&&[400,403,409,413,415].includes(e.status)){setStatus('Rejected: '+e.message+' — discard pending command and resolve against refreshed state.');try{apply(await api<Snapshot>(base));}catch(err){fail(err);}return;}fail(e);return;}
+    catch(e){if(e instanceof ApiError&&[400,403,404,409,413,415].includes(e.status)){setStatus('Rejected: '+e.message+' — discard pending command and resolve against refreshed state.');try{apply(await api<Snapshot>(base));}catch(err){fail(err);}return;}fail(e);return;}
     try{apply(await api<Snapshot>(base));}catch(e){fail(e);}
   }
   function submit(kind:Command['kind'],operation:Command['operation'],payload:unknown,old?:SharedObject){
