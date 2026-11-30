@@ -50,9 +50,9 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  function remove(){if(!draft||selected===null)return;setDraft({...draft,coordinates:draft.coordinates.filter((_,i)=>i!==selected)});setSelected(null);}
  const result=draft?validate(draft):null;
  function save(){if(!draft||!result?.ring||!draft.name.trim())return;try{if(onSave({...draft,name:draft.name.trim(),coordinates:result.ring})){setDraft(null);setSelected(null);setError('');setOpen(false);}}catch(e){setError(e instanceof Error?e.message:'Not saved');}}
- return <div ref={menu} className="contents" onKeyDown={e=>{if(e.key==='Escape'&&open&&!editing){e.stopPropagation();setOpen(false);menu.current?.querySelector('button')?.focus();}}}>
+ return <div ref={menu} className="relative" onKeyDown={e=>{if(e.key==='Escape'&&open&&!editing){e.stopPropagation();setOpen(false);menu.current?.querySelector('button')?.focus();}}}>
  {!editing&&<button type="button" className={button+' shadow-lg'} onClick={()=>setOpen(v=>!v)} aria-expanded={open}>Areas</button>}
- {open&&!draft&&<div data-map-overlay="areas" className="absolute right-0 top-full w-[min(300px,80vw)] max-h-[55dvh] overflow-auto bg-zinc-950 border border-zinc-600 rounded-lg p-2 space-y-2 shadow-xl" aria-label="Manage areas">
+ {open&&!draft&&<div data-map-overlay="areas" className="absolute z-10 right-0 top-full w-[min(300px,80vw)] max-h-[min(55dvh,calc(100dvh-12rem))] overflow-auto bg-zinc-950 border border-zinc-600 rounded-lg p-2 space-y-2 shadow-xl" aria-label="Manage areas">
  <div className="flex items-center justify-between"><strong>Areas and boundaries</strong><button className={button} onClick={()=>setOpen(false)}>Close</button></div>
  <button className={button+' w-full'} onClick={()=>begin(initial())}>Create area</button>
  {areas.map(a=><div key={a.id} className="border border-zinc-700 rounded p-2 space-y-1"><strong className="break-words">{a.name}</strong><p className="text-xs">{a.areaKm2.toFixed(3)} km² · {a.purpose||'General area'}</p>
