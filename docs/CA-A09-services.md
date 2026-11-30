@@ -19,3 +19,5 @@ The independently tested PR #26 boundary domain is integrated in the expanded di
 
 ### Candidate structured source and privacy refinement
 NVE natural-hazard warning domain/probe added; disabled in application. Redacted portable packages retain only exact registered public directory URLs, not arbitrary same-origin paths; full metadata sharing remains explicit. This is intentionally more restrictive than manual source transcription. Combined revision 006365d passed the full hosted suite and repeated Kartverket probe; subsequent changes require exact-head revalidation.
+
+NVE candidate separated into draft PR #27 following source HTTP 404; directory release remains independent. No NVE live adapter shipped.
