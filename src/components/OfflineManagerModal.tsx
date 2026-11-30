@@ -16,7 +16,7 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
   async function importFile(e:React.ChangeEvent<HTMLInputElement>,backup:boolean) {
     const file=e.target.files?.[0];e.target.value='';
     if(!file)return;
-    if(file.size>MAX_BACKUP_BYTES){setStatus('File exceeds 5 MB.');return;}
+    if(file.size>MAX_BACKUP_BYTES+(backup?1024:0)){setStatus('File exceeds the supported backup size.');return;}
     try{
       const data:unknown=JSON.parse(await file.text());
       if(backup){onRestoreWorkspace(data);setStatus('Workspace restored.');}
@@ -28,7 +28,7 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
     const url=URL.createObjectURL(new Blob([recoveryRaw],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='Core-Awareness-recovery.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <section role="dialog" aria-label="Workspace and map files" className="w-full max-w-lg max-h-[85vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-5 space-y-4">
+    <section aria-label="Workspace and map files" className="w-full max-w-lg max-h-[85vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-5 space-y-4">
       <h2 className="font-bold text-lg">Workspace and map files</h2>
       <p className="text-sm text-amber-300">Single browser/device only. No transmission, offline basemap guarantee, or encryption at rest. Export a backup before clearing browser data.</p>
       {demo?<p className="text-sm">Fictional demo is read only. Switch to local workspace to edit or restore.</p>:<>
