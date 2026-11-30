@@ -350,7 +350,8 @@ function LocalWorkspace() {
 
   return (
     <div className="relative w-full h-[100dvh] flex flex-col bg-zinc-950 text-zinc-100 overflow-y-auto font-sans">
-      {/* Top High-Contrast Tactical Status Bar */}
+      {/* Header and search share one overlay anchor, preserving access to both controls. */}
+      <div className="relative z-40 shrink-0">
       <TopStatusBar
         callsign={callsign}
         locationSource={positionStatus}
@@ -380,6 +381,7 @@ function LocalWorkspace() {
       />
 
       {!demo&&<PlaceSearch markers={workspace.markers} offline={offline.localMap} onCenter={r=>setMapTarget({lat:r.lat,lng:r.lng})} onCreate={r=>{if(r.source==='Kartverket')setPendingDropCoords({lat:r.lat,lng:r.lng,search:r});}} onOpen={id=>{setSelectedMarkerId(id);setFieldOpen(true);}}/>}
+      </div>
       {error&&!fieldOpen&&!pendingDropCoords&&!isChatOpen&&!isElevationOpen&&!isOfflineOpen&&!selectedSector&&!isAndroidCodeOpen&&<div role="alert" className="relative z-[1100] bg-red-950 text-red-100 p-2 text-xs">{error} <button className="underline" onClick={()=>location.reload()}>Reload</button></div>}
       {/* Main Interactive Map Canvas */}
       <main className="relative isolate flex-1 w-full min-h-[240px] overflow-hidden">
