@@ -367,7 +367,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       const markerHtml = `
         <div class="relative w-11 h-11 flex items-center justify-center cursor-pointer group">
           ${isCritical ? `<span class="absolute w-8 h-8 rounded-full ${config.glowColor} animate-ping"></span>` : ''}
-          <div class="w-8 h-8 rounded-lg ${config.bgColor} border-2 ${config.borderColor} shadow-lg flex items-center justify-center text-white ${marker.resolvedAt?'opacity-70 border-dashed':''}">
+          <div class="w-8 h-8 ${marker.type==='INFORMATION'?'rounded-full':'rounded-lg'} ${config.bgColor} border-2 ${config.borderColor} shadow-lg flex items-center justify-center text-white ${marker.resolvedAt?'opacity-70 border-dashed':''}">
             ${config.icon}
           </div>
           ${marker.resolvedAt?'<span class="absolute right-0 bottom-0 rounded-full bg-zinc-900 border border-white text-white text-xs px-1">✓</span>':''}
@@ -383,7 +383,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       const m = L.marker([marker.latitude, marker.longitude], { icon });
 
-      m.bindTooltip(config.label+(marker.resolvedAt?' · RESOLVED':''),{direction:'top',offset:[0,-18]});
+      const label=document.createElement('span');label.textContent=(marker.savedName?marker.savedName+' · ':'')+config.label+(marker.referenceState?' · '+marker.referenceState:'')+(marker.supportingPurposes?.length?' +'+marker.supportingPurposes.length:'')+(marker.resolvedAt?' · RESOLVED':'');
+      m.bindTooltip(label,{direction:'top',offset:[0,-18]});
       m.on('click', () => onSelectMarker(marker));
       m.on('add', () => {
         const element=m.getElement();
@@ -549,6 +550,12 @@ function getMarkerConfig(type: string) {
         glowColor: 'bg-purple-600/40',
         hexColor: '#a855f7',
       };
+    case 'INFORMATION':
+      return {icon:'<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><rect x="10.5" y="9" width="3" height="11" rx="1.5"/></svg>',label:'INFORMATION',bgColor:'bg-blue-700',borderColor:'border-white',glowColor:'bg-blue-600/40',hexColor:'#1d4ed8'};
+    case 'TURNAROUND':
+      return {icon:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 9h10a5 5 0 0 1 0 10h-3M9 5 5 9l4 4"/></svg>',label:'TURNAROUND',bgColor:'bg-indigo-600',borderColor:'border-indigo-300',glowColor:'bg-indigo-600/40',hexColor:'#4f46e5'};
+    case 'REFERENCE':
+      return {icon:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',label:'REFERENCE',bgColor:'bg-zinc-700',borderColor:'border-white',glowColor:'bg-zinc-600/40',hexColor:'#71717a'};
     default:
       return {
         icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
