@@ -368,7 +368,7 @@ export default function App() {
 
       </main>
 
-      {fieldOpen&&<ModalBoundary label="Field overview" onClose={closeField}><FieldPanel
+      {fieldOpen&&<ModalBoundary error={error} label="Field overview" onClose={closeField}><FieldPanel
         demo={demo} now={now} markers={markers} sectors={sectors} peers={peers}
         selected={selectedMarker} onSelect={setSelectedMarkerId} onClose={closeField}
         onSector={sector=>{closeField();setSelectedSectorId(sector.id);}}
@@ -380,7 +380,7 @@ export default function App() {
 
       {/* Marker Selection Bottom Sheet */}
       {pendingDropCoords && (
-        <ModalBoundary label="Add local marker" onClose={()=>setPendingDropCoords(null)}>
+        <ModalBoundary error={error} label="Add local marker" onClose={()=>setPendingDropCoords(null)}>
         <MarkerSelectionSheet
           coordinates={pendingDropCoords}
           onClose={() => setPendingDropCoords(null)}
@@ -391,7 +391,7 @@ export default function App() {
 
       {/* Broadcast Comms Bottom Sheet */}
       {isChatOpen && (
-        <ModalBoundary label="Local message log" onClose={()=>setIsChatOpen(false)}>
+        <ModalBoundary error={error} label="Local message log" onClose={()=>setIsChatOpen(false)}>
         <BroadcastChatSheet
           currentCallsign={callsign}
           messages={chatMessages}
@@ -404,7 +404,7 @@ export default function App() {
 
       {/* 3D SRTM Elevation Profile Modal */}
       {isElevationOpen && activeRoute && (
-        <ModalBoundary label="Direct distance and bearing" onClose={()=>setIsElevationOpen(false)}>
+        <ModalBoundary error={error} label="Direct distance and bearing" onClose={()=>setIsElevationOpen(false)}>
         <ElevationChartModal
           route={activeRoute}
           onClose={() => setIsElevationOpen(false)}
@@ -418,7 +418,7 @@ export default function App() {
 
       {/* Offline Tile & Storage Manager Modal */}
       {isOfflineOpen && (
-        <ModalBoundary label="Map files and workspace" onClose={()=>setIsOfflineOpen(false)}>
+        <ModalBoundary error={error} label="Map files and workspace" onClose={()=>setIsOfflineOpen(false)}>
         <OfflineManagerModal
           onClose={() => setIsOfflineOpen(false)}
           onImportCustomGeoJson={handleImportCustomGeoJson}
@@ -435,7 +435,7 @@ export default function App() {
 
       {/* Operational Sector Inspector Modal */}
       {selectedSector && (
-        <ModalBoundary label="Sector details" onClose={()=>setSelectedSectorId(null)}>
+        <ModalBoundary error={error} label="Sector details" onClose={()=>setSelectedSectorId(null)}>
         <SectorDetailsModal
           sector={selectedSector}
           onClose={() => setSelectedSectorId(null)}
@@ -449,7 +449,7 @@ export default function App() {
 
       {/* Android Kotlin Project & Architecture Hub Modal */}
       {isAndroidCodeOpen && (
-        <ModalBoundary label="Android developer source" onClose={()=>setIsAndroidCodeOpen(false)}><AndroidCodeModal onClose={() => setIsAndroidCodeOpen(false)} /></ModalBoundary>
+        <ModalBoundary error={error} label="Android developer source" onClose={()=>setIsAndroidCodeOpen(false)}><AndroidCodeModal onClose={() => setIsAndroidCodeOpen(false)} /></ModalBoundary>
       )}
     </div>
   );
