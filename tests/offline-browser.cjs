@@ -56,6 +56,7 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   await page.getByText(/Map: local pilot/).waitFor();
   await click(page,'Show pilot');
   await page.getByText(/Offline pilot · selected features only|Partial coverage · outside pilot is blank/).waitFor();
+  await page.locator('.leaflet-offlineGeography-pane canvas').waitFor({state:'visible'});
   assert.deepEqual(await snap(page),first);
   await click(page,'Add marker');await click(page,'Use pin location');
   await page.getByPlaceholder('e.g. 2 adults stranded, requires winch extraction...').fill('Second synthetic observation offline');
