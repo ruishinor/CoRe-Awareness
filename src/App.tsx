@@ -413,7 +413,7 @@ function LocalWorkspace() {
         />
 
         {/* Primary Tactical Floating Action Buttons (Large 48dp+ for Gloved Use) */}
-        <div className="absolute bottom-12 right-3 z-[1000] flex flex-col items-end gap-3.5 pointer-events-auto">
+        <div data-map-overlay="floating-actions" className="absolute bottom-12 right-3 z-[1000] flex flex-col items-end gap-3.5 pointer-events-auto">
           {/* Active Route / Elevation Profile Button (Appears when route active) */}
           {activeRoute && (
             <button
