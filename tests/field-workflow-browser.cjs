@@ -81,5 +81,39 @@ const path=require('node:path');
   await page.keyboard.press('Escape');await page.reload();assert.equal((await snapshot()).markers.length,2);
   await context.close();
  }
- try{await run({width:1280,height:800},'desktop');await run({width:390,height:844},'mobile');console.log(results.join('\n'));fs.writeFileSync(path.join(output,'results.txt'),results.join('\n')+'\nSynthetic automation only; not human/device validation.\n');}finally{await browser.close();}
+ async function checkOverlays(viewport,label){
+  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+  await context.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+  const page=await context.newPage();await page.goto(url);
+  const settings=page.locator('header').first().locator('summary');
+  const search=page.getByRole('textbox',{name:'Search address or saved place'});
+  const area=page.getByRole('button',{name:'Areas',exact:true});
+  await area.waitFor();
+  const mapView=page.getByText('Map view',{exact:true});
+  const fraction=async state=>{
+   const n=await page.evaluate(()=>{
+    const map=document.querySelector('main .leaflet-container');if(!map)return 0;
+    const m=map.getBoundingClientRect();
+    const blockers=[...document.querySelectorAll('[data-map-overlay],main .leaflet-control')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>e.getBoundingClientRect());
+    let usable=0,total=0;
+    const step=8;
+    for(let y=step/2;y<innerHeight;y+=step)for(let x=step/2;x<innerWidth;x+=step){total++;if(x>=m.left&&x<m.right&&y>=m.top&&y<m.bottom&&!blockers.some(b=>x>=b.left&&x<b.right&&y>=b.top&&y<b.bottom)&&document.elementFromPoint(x,y)?.closest('.leaflet-container'))usable++;}
+    return usable/total;
+   });results.push(label+' '+state+': sampled unobstructed map area '+(n*100).toFixed(1)+'% of viewport');return n;
+  };
+  assert.ok(await fraction('resting')>.3,'resting map has too little unobstructed space');
+  await search.fill('Synthetic');await page.getByRole('button',{name:'Close search'}).waitFor();await fraction('search expanded');
+  await settings.click();assert.equal(await page.getByRole('button',{name:'Close search'}).count(),0);await fraction('settings expanded');
+  await search.click();assert.equal(await settings.evaluate(e=>e.parentElement.open),false);
+  await page.keyboard.press('Escape');assert.equal(await page.getByRole('button',{name:'Close search'}).count(),0);
+  await mapView.click();await page.getByRole('button',{name:'Restore default map view'}).waitFor();await fraction('map view expanded');
+  await page.keyboard.press('Escape');assert.equal(await mapView.evaluate(e=>e.parentElement.open),false);
+  await area.click();await page.getByRole('button',{name:'Create area'}).waitFor();await fraction('areas expanded');
+  await page.keyboard.press('Escape');assert.equal(await area.getAttribute('aria-expanded'),'false');
+  await page.getByRole('button',{name:'Add marker',exact:true}).click();assert.ok(await fraction('marker placement')>.2);
+  await page.getByRole('button',{name:'Cancel placement'}).click();
+  await page.screenshot({path:path.join(output,label+'-overlay-resting.png')});
+  await context.close();
+ }
+ try{await checkOverlays({width:320,height:568},'narrow');await checkOverlays({width:844,height:390},'landscape');await checkOverlays({width:768,height:1024},'tablet');await run({width:1280,height:800},'desktop');await run({width:390,height:844},'mobile');console.log(results.join('\n'));fs.writeFileSync(path.join(output,'results.txt'),results.join('\n')+'\nSynthetic automation only; not human/device validation.\n');}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
