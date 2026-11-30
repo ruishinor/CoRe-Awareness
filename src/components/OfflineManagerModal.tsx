@@ -33,8 +33,8 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
       <p className="text-sm text-amber-300">Single browser/device only. No transmission, offline basemap guarantee, or encryption at rest. Export a backup before clearing browser data.</p>
       {demo?<p className="text-sm">Fictional demo is read only. Switch to local workspace to edit or restore.</p>:<>
         <label className="block text-sm">Import GeoJSON map features (adds new objects)<input className="block mt-2 w-full text-xs" type="file" accept=".geojson,.json" onChange={e=>void importFile(e,false)}/></label>
-        <p className="text-xs text-zinc-400">Simple polygons and classified points. Map interchange assigns new IDs and is not a complete workspace backup.</p>
-        <label className="block text-sm">Restore complete workspace JSON (replaces local data)<input className="block mt-2 w-full text-xs" type="file" accept=".json" onChange={e=>void importFile(e,true)}/></label>
+        <p className="text-xs text-zinc-400">Simple polygons and classified points. Map interchange assigns new IDs and is not a complete workspace backup. Restore accepts older local backups and local handovers; it does not join a shared session.</p>
+        <label className="block text-sm">Restore workspace or local handover JSON (replaces local data)<input className="block mt-2 w-full text-xs" type="file" accept=".json" onChange={e=>void importFile(e,true)}/></label>
         <button className="bg-emerald-700 rounded p-2 text-sm" onClick={onExportWorkspace}>Export complete workspace JSON</button>
         {recoveryRaw!==null&&<button className="bg-amber-800 rounded p-2 text-sm" onClick={exportRecovery}>Export unreadable original storage</button>}
         <div className="flex flex-wrap gap-2"><button className="bg-zinc-800 rounded p-2 text-sm" onClick={onReset}>Reset to empty workspace</button><button className="bg-red-950 rounded p-2 text-sm" onClick={onDelete}>Delete saved workspace</button></div>
