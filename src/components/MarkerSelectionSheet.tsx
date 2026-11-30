@@ -6,7 +6,6 @@ import {
   Cross, 
   Droplet, 
   Package, 
-  Target, 
   X,
   MapPin
 } from 'lucide-react';
@@ -77,7 +76,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
   {
     type: 'RALLY',
     label: 'Rally Point',
-    icon: <Target className="w-7 h-7" />,
+    icon: <MapPin className="w-7 h-7" />,
     bgClass: 'bg-purple-950/50 hover:bg-purple-900/60',
     borderClass: 'border-purple-600',
     textClass: 'text-purple-400',
@@ -125,7 +124,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
               <MapPin className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-zinc-100">Confirm marker at crosshair</h2>
+              <h2 className="text-base font-bold text-zinc-100">Confirm marker at selected location</h2>
               <div className="text-[11px] font-mono text-zinc-400">
                 {formatCoordinates(coordinates.lat, coordinates.lng)}
               </div>
