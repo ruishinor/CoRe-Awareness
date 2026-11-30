@@ -1,3 +1,4 @@
+import {parseServiceAttachments} from './serviceAwareness';
 import {LOCAL_MARKER_TYPES,composeNotes,type Contact,type GeographicArea,type MapView,type MapMarker,type OperationalSector,type ChatMessage,type ObservationMeta} from '../types/cop';
 import { isMapLatLng, normalizeSectorRing, sectorAreaKm2, toGeoPosition } from '../utils/sectorGeoJson';
 
@@ -63,7 +64,7 @@ function marker(x:unknown) {const m=obj(x);check(id(m.id)&&one(m.type,[...LOCAL_
   if(m.freeNotes!==undefined||m.noteSuggestions!==undefined)check(m.remarks===composeNotes((m.noteSuggestions??[]) as string[],(m.freeNotes??'') as string),'Inconsistent notes summary');
   check(m.savedName===undefined||id(m.savedName),'Invalid saved location name');
   check(m.address===undefined||(str(m.address)&&m.address.length<=500),'Invalid address');
-  check(m.referenceState===undefined||(m.type==='TURNAROUND'||m.type==='REFERENCE')&&one(m.referenceState,['planned','historical']),'Invalid reference state');meta(m.observation);}
+  check(m.referenceState===undefined||(m.type==='TURNAROUND'||m.type==='REFERENCE')&&one(m.referenceState,['planned','historical']),'Invalid reference state');meta(m.observation);parseServiceAttachments(m.serviceAttachments);}
 function sector(x:unknown) {const s=obj(x);check(id(s.id)&&str(s.name)&&one(s.status,['cleared','in_progress','unsearched'])&&str(s.assignedTeam)&&one(s.priority,['HIGH','MEDIUM','LOW'])&&str(s.notes)&&Array.isArray(s.coordinates),'Invalid sector');
   const ring=s.coordinates.map(p=>{check(Array.isArray(p)&&p.length===2&&coords(p[0],p[1]),'Invalid sector coordinates');return toGeoPosition(p as [number,number]);});
   const normalized=normalizeSectorRing(ring);check(JSON.stringify(normalized)===JSON.stringify(s.coordinates),'Sector ring must be normalized');
@@ -71,7 +72,7 @@ function sector(x:unknown) {const s=obj(x);check(id(s.id)&&str(s.name)&&one(s.st
 }
 function area(x:unknown){const a=obj(x);check(id(a.id)&&id(a.name)&&str(a.purpose)&&a.purpose.length<=256&&str(a.notes)&&a.notes.length<=2000&&str(a.color)&&/^#[0-9a-fA-F]{6}$/.test(a.color)&&num(a.fillOpacity)&&a.fillOpacity>=0&&a.fillOpacity<=1&&typeof a.visible==='boolean'&&Array.isArray(a.coordinates),'Invalid area');
   const ring=a.coordinates.map(p=>{check(Array.isArray(p)&&p.length===2&&coords(p[0],p[1]),'Invalid area coordinates');return toGeoPosition(p as [number,number]);});
-  const normalized=normalizeSectorRing(ring);check(JSON.stringify(normalized)===JSON.stringify(a.coordinates),'Area ring must be normalized');check(num(a.areaKm2)&&Math.abs(a.areaKm2-sectorAreaKm2(normalized))<1e-9,'Invalid area size');meta(a.observation);
+  const normalized=normalizeSectorRing(ring);check(JSON.stringify(normalized)===JSON.stringify(a.coordinates),'Area ring must be normalized');check(num(a.areaKm2)&&Math.abs(a.areaKm2-sectorAreaKm2(normalized))<1e-9,'Invalid area size');meta(a.observation);parseServiceAttachments(a.serviceAttachments);
 }
 function message(x:unknown) {const m=obj(x);check(id(m.id)&&id(m.senderUid)&&str(m.callsign)&&str(m.message)&&time(m.timestamp)&&typeof m.isEmergency==='boolean','Invalid local message');meta(m.observation);}
 function collection(x:unknown, validate:(v:unknown)=>void) {check(Array.isArray(x),'Expected collection');const ids=new Set<unknown>();for(const v of x){validate(v);const key=obj(v).id;check(!ids.has(key),'Duplicate ID');ids.add(key);}}
