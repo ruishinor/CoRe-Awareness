@@ -7,9 +7,10 @@ import {
   Droplet, 
   Package, 
   X,
-  MapPin
+  MapPin, Info, CornerDownLeft, Bookmark
 } from 'lucide-react';
-import { MarkerType } from '../types/cop';
+import {composeNotes,type MarkerType,type MarkerDetails,type Contact,type MarkerPriority} from '../types/cop';
+import {markerLabels} from '../domain/fieldWorkflow';
 import { formatCoordinates } from '../utils/geoUtils';
 
 interface MarkerOption {
@@ -27,7 +28,6 @@ const MARKER_OPTIONS: MarkerOption[] = [
     type: 'HAZARD',
     label: 'Hazard',
     icon: <AlertTriangle className="w-5 h-5" />,
-    isCritical: true,
     bgClass: 'bg-amber-950/50 hover:bg-amber-900/60',
     borderClass: 'border-amber-600',
     textClass: 'text-amber-400',
@@ -36,7 +36,6 @@ const MARKER_OPTIONS: MarkerOption[] = [
     type: 'VICTIM',
     label: 'Person needing help',
     icon: <User className="w-5 h-5" />,
-    isCritical: true,
     bgClass: 'bg-red-950/60 hover:bg-red-900/70',
     borderClass: 'border-red-600',
     textClass: 'text-red-400',
@@ -81,6 +80,9 @@ const MARKER_OPTIONS: MarkerOption[] = [
     borderClass: 'border-purple-600',
     textClass: 'text-purple-400',
   },
+  {type:'INFORMATION',label:'Information point',icon:<Info className="w-5 h-5"/>,bgClass:'bg-blue-950',borderClass:'border-blue-500',textClass:'text-blue-300'},
+  {type:'TURNAROUND',label:'Turnaround point',icon:<CornerDownLeft className="w-5 h-5"/>,bgClass:'bg-indigo-950',borderClass:'border-indigo-500',textClass:'text-indigo-300'},
+  {type:'REFERENCE',label:'Reference location',icon:<Bookmark className="w-5 h-5"/>,bgClass:'bg-zinc-800',borderClass:'border-zinc-500',textClass:'text-zinc-200'},
 ];
 
 // A single mounted text area preserves its selection and unsaved content when expanded.
@@ -113,21 +115,43 @@ export function AdaptiveNotes({id,value,onChange,placeholder,maxLength=2000}:{id
   </div>;
 }
 
+export function MarkerAttributes({type,value,onChange,contacts}:{type:MarkerType;value:MarkerDetails;onChange:(v:MarkerDetails)=>void;contacts:Contact[]}){
+  const toggle=(values:string[],id:string)=>values.includes(id)?values.filter(v=>v!==id):[...values,id];
+  return <details className="rounded-lg border border-zinc-700 p-2">
+    <summary className="min-h-[44px] flex items-center cursor-pointer">Supporting purposes, urgency &amp; saved location</summary>
+    <div className="space-y-3">
+      <fieldset><legend>Supporting purposes</legend><div className="grid grid-cols-2 gap-1">
+      {Object.entries(markerLabels).filter(([key])=>key!==type).map(([key,label])=><label key={key} className="min-h-[44px] flex items-center gap-2 text-sm"><input type="checkbox" checked={value.supportingPurposes?.includes(key as MarkerType)??false} onChange={()=>onChange({...value,supportingPurposes:toggle(value.supportingPurposes??[],key) as MarkerType[]})}/>{label}</label>)}
+      </div></fieldset>
+      <label className="block">Urgency<select className="block w-full min-h-[44px] bg-zinc-950 border border-zinc-700 rounded p-2" value={value.priority??'ROUTINE'} onChange={e=>onChange({...value,priority:e.target.value as MarkerPriority})}><option value="ROUTINE">Routine</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option></select></label>
+      {(type==='TURNAROUND'||type==='REFERENCE')&&<label className="block">Reference status<select className="block w-full min-h-[44px] bg-zinc-950 border border-zinc-700 rounded p-2" value={value.referenceState??'planned'} onChange={e=>onChange({...value,referenceState:e.target.value as 'planned'|'historical'})}><option value="planned">Planned</option><option value="historical">Historical (manually recorded)</option></select></label>}
+      <label className="block">Saved location name (optional)<input className="block w-full min-h-[44px] bg-zinc-950 border border-zinc-700 rounded p-2" maxLength={256} value={value.savedName??''} onChange={e=>onChange({...value,savedName:e.target.value})}/></label>
+      <label className="block">Address (optional)<input className="block w-full min-h-[44px] bg-zinc-950 border border-zinc-700 rounded p-2" maxLength={500} value={value.address??''} onChange={e=>onChange({...value,address:e.target.value})}/></label>
+      <fieldset><legend>Associated contacts</legend>{contacts.length?contacts.map(c=><label key={c.id} className="min-h-[44px] flex items-center gap-2"><input type="checkbox" checked={value.contactIds?.includes(c.id)??false} onChange={()=>onChange({...value,contactIds:toggle(value.contactIds??[],c.id)})}/>{c.name}</label>):<p className="text-sm text-zinc-400">No saved contacts. Create one from Field overview.</p>}</fieldset>
+    </div>
+  </details>;
+}
+export function normalizedAttributes(type:MarkerType,v:MarkerDetails):MarkerDetails {
+  return {...v,supportingPurposes:(v.supportingPurposes??[]).filter(p=>p!==type),savedName:v.savedName?.trim()||undefined,address:v.address?.trim()||undefined,referenceState:type==='TURNAROUND'||type==='REFERENCE'?v.referenceState??'planned':undefined,priority:v.priority??'ROUTINE'};
+}
+
 interface MarkerSelectionSheetProps {
   coordinates: { lat: number; lng: number };
   onClose: () => void;
-  onDropMarker: (type: MarkerType, remarks: string) => boolean;
+  contacts: Contact[];
+  onDropMarker: (type: MarkerType, remarks: string,details:MarkerDetails) => boolean;
 }
 
 export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
   coordinates,
   onClose,
-  onDropMarker,
+  onDropMarker,contacts,
 }) => {
   const [selectedType, setSelectedType] = useState<MarkerType>('HAZARD');
   const [remarks, setRemarks] = useState('');
+  const [attributes,setAttributes]=useState<MarkerDetails>({priority:'ROUTINE'});
   const [selectedPresets,setSelectedPresets]=useState<string[]>([]);
-  const summary=[selectedPresets.join(', '),remarks.trim()].filter(Boolean).join('\n');
+  const summary=composeNotes(selectedPresets,remarks);
 
   const quickPresets: Record<MarkerType, string[]> = {
     HAZARD: ['Road washed out', 'Downed power line', 'Bridge collapsed', 'Unstable mudslide'],
@@ -137,11 +161,12 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
     WATER: ['Potable Water Tank', 'Purification Unit', 'Spring Source', 'Distribution Point'],
     SUPPLY: ['Food supplies', 'Equipment', 'Tools', 'Lighting'],
     RALLY: ['Meeting point', 'Check-in location', 'Rest area', 'Assembly area'],
+    INFORMATION:['Information board','Access instructions','Local guidance'],TURNAROUND:['Planned turnaround','Previous turnaround'],REFERENCE:['Checkpoint','Reference location'],
   };
 
   const handleConfirm = () => {
     if(summary.length>2000)return;
-    if(onDropMarker(selectedType, summary || `${selectedType.replace('_', ' ')} waypoint`))onClose();
+    if(onDropMarker(selectedType,summary,{...normalizedAttributes(selectedType,attributes),noteSuggestions:selectedPresets,freeNotes:remarks.trim()}))onClose();
   };
 
   return (
@@ -196,17 +221,13 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
                   <span className={`text-xs font-semibold tracking-tight ${isSelected ? 'text-zinc-100' : 'text-zinc-400'}`}>
                     {opt.label}
                   </span>
-                  {opt.isCritical && (
-                    <span className="text-[9px] uppercase font-mono font-bold px-1.5 py-0.2 rounded bg-red-950 text-red-400 border border-red-800/80">
-                      CRITICAL
-                    </span>
-                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
+        <MarkerAttributes type={selectedType} value={attributes} onChange={setAttributes} contacts={contacts}/>
         {/* Field Remarks Input */}
         <div className="mt-3">
           <label htmlFor="marker-notes" className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block mb-1.5">
