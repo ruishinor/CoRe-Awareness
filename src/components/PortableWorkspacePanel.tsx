@@ -38,9 +38,9 @@ export function PortableWorkspacePanel(p:Props){
  const packageDetails=(data:PortablePackage)=><div className="space-y-2 border border-zinc-700 rounded p-2">
    <p>{data.records.markers.length} markers / saved places · {data.records.sectors.length} sectors · {data.records.areas.length} areas · {data.records.contacts.length} contacts</p>
    <p>{data.view?'Includes map view and '+data.layers.length+' layer preferences.':'No map view included.'}</p>
-   {data.records.markers.map(m=><p key={m.id} className="text-sm break-words">{m.savedName||markerLabels[m.type]}{m.remarks?' · '+m.remarks.slice(0,120):''}</p>)}
-   {data.records.sectors.map(s=><p key={s.id} className="text-sm break-words">Sector: {s.name}</p>)}
-   {data.records.areas.map(a=><p key={a.id} className="text-sm break-words">Area: {a.name}</p>)}
+   {data.records.markers.map(m=><details key={m.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2 break-words">{m.savedName||markerLabels[m.type]}</summary><p className="break-words whitespace-pre-wrap">{m.remarks}</p>{m.address&&<p className="break-words">{m.address}</p>}<p className="text-xs break-words">Creator: {m.observation.creator} · Source: {m.observation.source} {m.observation.reference}</p></details>)}
+   {data.records.sectors.map(s=><details key={s.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2 break-words">Sector: {s.name}</summary><p className="whitespace-pre-wrap break-words">{s.notes}</p><p className="text-xs break-words">{s.assignedTeam} · {s.observation.creator} · {s.observation.reference}</p></details>)}
+   {data.records.areas.map(a=><details key={a.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2 break-words">Area: {a.name}</summary><p className="whitespace-pre-wrap break-words">{a.purpose} · {a.notes}</p><p className="text-xs break-words">{a.observation.creator} · {a.observation.reference}</p></details>)}
    {data.records.contacts.map(c=><details key={c.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2">{c.name} · Contact information</summary><p className="break-words">{[c.role,c.phone,c.email,c.notes].filter(Boolean).join(' · ')}</p></details>)}
    <p className="text-xs text-amber-200">A file snapshot is not a shared session or confirmed delivery. Records are unverified.</p>
  </div>;
