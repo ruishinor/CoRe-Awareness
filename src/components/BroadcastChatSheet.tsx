@@ -12,7 +12,8 @@ interface BroadcastChatSheetProps {
   currentCallsign: string;
   messages: ChatMessage[];
   onClose: () => void;
-  onSendMessage: (text: string, isEmergency: boolean) => void;
+  onSendMessage: (text: string, isEmergency: boolean) => boolean;
+  demo:boolean;
 }
 
 export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
@@ -20,6 +21,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
   messages,
   onClose,
   onSendMessage,
+  demo,
 }) => {
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -42,8 +44,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
   const handleSendCustom = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim()) return;
-    onSendMessage(inputText.trim(), false);
-    setInputText('');
+    if(!demo&&onSendMessage(inputText.trim(), false))setInputText('');
   };
 
   const formatTime = (ts: number) => {
@@ -68,13 +69,13 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm text-zinc-100">Demo message log</h3>
+                <h3 className="font-bold text-sm text-zinc-100">{demo?'Demo message log':'Local message log'}</h3>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
                   LOCAL ONLY
                 </span>
               </div>
               <div className="text-[10px] font-mono text-zinc-400">
-                No messages are transmitted; example entries are fictional.
+                {demo?'Fictional entries; read only.':'Entries are saved locally, never transmitted.'}
               </div>
             </div>
           </div>
@@ -101,7 +102,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
                   className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                 >
                   <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] font-mono text-zinc-400">
-                    <span className="font-bold text-zinc-300">{isMine ? msg.callsign + ' — not sent' : msg.callsign + ' — simulated'}</span>
+                    <span className="font-bold text-zinc-300">{isMine ? msg.callsign + ' — not sent' : msg.callsign + (demo?' — simulated':' — local entry')}</span>
                     <span className="text-[10px] opacity-60 flex items-center gap-0.5">
                       <Clock className="w-2.5 h-2.5" />
                       {formatTime(msg.timestamp)}
@@ -120,7 +121,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
                     {msg.isEmergency && (
                       <div className="flex items-center gap-1 text-[11px] font-bold text-red-300 uppercase tracking-wider mb-1">
                         <AlertCircle className="w-3.5 h-3.5" />
-                        <span>DEMO PRIORITY ENTRY</span>
+                        <span>LOCAL PRIORITY ENTRY</span>
                       </div>
                     )}
                     <p className="font-sans leading-relaxed text-[13px]">{msg.message}</p>
@@ -135,14 +136,14 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
         {/* Pre-canned Quick Messages (Minimum 48dp Touch Targets for Gloved Use) */}
         <div className="p-3 bg-zinc-950 border-t border-zinc-800">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-            Quick local demonstration entries
+            Quick local entries
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
             {PRE_CANNED_MESSAGES.map((canned, idx) => (
               <button
                 key={idx}
                 type="button"
-                onClick={() => onSendMessage(canned.text, canned.isEmergency)}
+                disabled={demo} onClick={() => onSendMessage(canned.text, canned.isEmergency)}
                 className={`min-h-[48px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border flex items-center gap-1.5 shadow-sm active:scale-95 ${
                   canned.isEmergency
                     ? 'bg-red-950 hover:bg-red-900 border-red-700 text-red-200'
@@ -161,7 +162,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Write a local demo entry..."
+              disabled={demo} placeholder="Write a local entry..."
               className="flex-1 min-h-[48px] bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-sky-500"
             />
             <button
