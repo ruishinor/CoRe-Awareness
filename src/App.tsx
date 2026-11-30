@@ -36,6 +36,8 @@ import { ElevationChartModal } from './components/ElevationChartModal';
 import { OfflineManagerModal } from './components/OfflineManagerModal';
 import { SectorDetailsModal } from './components/SectorDetailsModal';
 import { AndroidCodeModal } from './components/AndroidCodeModal';
+import { FieldPanel } from './components/FieldPanel';
+import { ModalBoundary } from './components/ModalBoundary';
 
 import { useWorkspace } from './domain/useWorkspace';
 import { ACTOR, newId, observation, change, unavailable, locationStatus, type LocationState } from './domain/workspace';
@@ -76,6 +78,31 @@ export default function App() {
   const [selectedSectorId,setSelectedSectorId]=useState<string|null>(null);
   const selectedSector=sectors.find(s=>s.id===selectedSectorId)??null;
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [fieldOpen,setFieldOpen]=useState(false);
+  const [selectedMarkerId,setSelectedMarkerId]=useState<string|null>(null);
+  const selectedMarker=markers.find(m=>m.id===selectedMarkerId)??null;
+  const openMarker=useCallback((m:MapMarker)=>{setSelectedMarkerId(m.id);setFieldOpen(true);},[]);
+  const closeField=()=>{setFieldOpen(false);setSelectedMarkerId(null);};
+  const latestMarkerChanges=new Map(workspace.changes.filter(c=>c.objectType==='marker').map(c=>[c.objectId,c]));
+  const recoverable=[...workspace.changes].reverse().find(c=>c.objectType==='marker'&&c.action==='delete'&&c.before&&latestMarkerChanges.get(c.objectId)?.id===c.id&&!workspace.markers.some(m=>m.id===c.objectId));
+  function recoverMarker(){
+    if(demo||!recoverable?.before)return false;
+    const before=recoverable.before as typeof workspace.markers[number];
+    return commit(w=>({...w,markers:[before,...w.markers],changes:[...w.changes,change('marker','restore',null,before)]}));
+  }
+  function editMarker(id:string,type:MarkerType,remarks:string,resolved:boolean){
+    if(demo)return false;
+    return commit(w=>{
+      const before=w.markers.find(m=>m.id===id);if(!before)throw new Error('Record no longer exists.');
+      const at=Date.now();
+      const after={...before,type,remarks,priority:(type==='HAZARD'||type==='VICTIM'?'CRITICAL':'ROUTINE') as MapMarker['priority'],resolvedAt:resolved?(before.resolvedAt??at):undefined,observation:{...before.observation,modifiedAt:at}};
+      return {...w,markers:w.markers.map(m=>m.id===id?after:m),changes:[...w.changes,change('marker','edit',before,after,at)]};
+    });
+  }
+  function exportHandover(){
+    if(demo||!window.confirm('Export local records, including notes and change history? Transfer only to the intended recipient. No receipt is confirmed.'))return;
+    downloadJson({kind:'local-handover',exportedAt:new Date().toISOString(),shared:false,acknowledged:false,workspace},'Core-Awareness-handover.json');
+  }
 
   useEffect(()=>{
     const timer=setInterval(()=>setNow(Date.now()),5000);
@@ -93,7 +120,7 @@ export default function App() {
   },[demo,workspace.manualPosition]);
   function clearTransient() {
     setSelectedSectorId(null);setActiveRoute(null);setIsElevationOpen(false);setPendingDropCoords(null);setIsChatOpen(false);
-    stopSosAlarm();setIsSosActive(false);
+    stopSosAlarm();setIsSosActive(false);setFieldOpen(false);setSelectedMarkerId(null);
   }
   function switchMode() {clearTransient();setDemo(v=>!v);}
   function resetLocal(remove:boolean) {
@@ -124,7 +151,7 @@ export default function App() {
   // Local-only alarm; no message or coordinate transmission.
   const handleToggleSos = useCallback(() => {
     if (isSosActive) stopSosAlarm();
-    else startSosAlarm();
+    else {if(!window.confirm('Sound a local test alarm on this device? No emergency service or team will be notified.'))return;startSosAlarm();}
     setIsSosActive(!isSosActive);
   }, [isSosActive]);
   useEffect(() => () => { stopSosAlarm(); }, []);
@@ -151,6 +178,7 @@ export default function App() {
     if(demo||!window.confirm('Delete this marker? The local change history retains the deletion.'))return;
     if(commit(w=>{const before=w.markers.find(m=>m.id===markerId);return before?{...w,markers:w.markers.filter(m=>m.id!==markerId),changes:[...w.changes,change('marker','delete',before,null)]}:w;})){
       if(activeRoute?.targetMarkerId===markerId)setActiveRoute(null);
+      setSelectedMarkerId(null);
     }
   },[demo,commit,activeRoute]);
 
@@ -217,6 +245,7 @@ export default function App() {
   },[demo,commit]);
   const handleUpdateSectorStatus=useCallback((sectorId:string,newStatus:OperationalSector['status'])=>{
     if(demo)return;
+    if(newStatus==='cleared'&&!window.confirm('Mark this sector checked in this local workspace? This does not establish safety or notify anyone.'))return;
     commit(w=>{const before=w.sectors.find(s=>s.id===sectorId);if(!before||before.status===newStatus)return w;
       const at=Date.now();
       const after={...before,status:newStatus,observation:{...before.observation,modifiedAt:at}};
@@ -246,7 +275,7 @@ export default function App() {
   },[demo,commit]);
 
   return (
-    <div className="relative w-screen h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden font-sans">
+    <div className="relative w-full h-[100dvh] flex flex-col bg-zinc-950 text-zinc-100 overflow-y-auto font-sans">
       {/* Top High-Contrast Tactical Status Bar */}
       <TopStatusBar
         callsign={callsign}
@@ -258,21 +287,25 @@ export default function App() {
         isSosActive={isSosActive}
         tileMode={tileMode}
         onTileModeChange={setTileMode}
-        onOpenAndroidCode={() => setIsAndroidCodeOpen(true)}
+        workspaceId={workspace.id}
+        observedAt={userLocation.observedAt}
+        now={now}
+        onOpenField={()=>{setSelectedMarkerId(null);setFieldOpen(true);}}
+        onStopAlarm={handleToggleSos}
         onOpenOfflineManager={() => setIsOfflineOpen(true)}
         onOpenExportCop={handleExportCop}
         onCenterUser={handleCenterUser}
       />
 
-      <div className="relative z-30 bg-zinc-900 px-3 py-1 text-xs flex flex-wrap gap-2 items-center">
+      <div className="relative z-30 bg-zinc-900 px-3 py-1 text-sm flex flex-wrap gap-2 items-center">
         <strong>{demo?'Read-only fictional demo':'Local workspace · one device'}</strong>
-        <button className="underline" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
-        {!demo&&workspace.manualPosition&&<button className="underline" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
+        <button className="underline min-h-[44px]" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
+        {!demo&&workspace.manualPosition&&<button className="underline min-h-[44px]" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
         {!demo&&<span>{workspace.markers.length} markers · {workspace.sectors.length} sectors · {workspace.changes.length} changes</span>}
       </div>
       {error&&<div role="alert" className="relative z-[1100] bg-red-950 text-red-100 p-2 text-xs">{error} <button className="underline" onClick={()=>location.reload()}>Reload</button></div>}
       {/* Main Interactive Map Canvas */}
-      <main className="relative isolate flex-1 w-full min-h-0 overflow-hidden">
+      <main className="relative isolate flex-1 w-full min-h-[240px] overflow-hidden">
         <TacticalMap
           userLocation={userLocation}
           locationStatus={positionStatus}
@@ -286,19 +319,19 @@ export default function App() {
           isSosActive={isSosActive}
           centerTrigger={centerTrigger}
           onMapCenterPlacement={handleMapCenterPlacement}
-          onSelectMarker={() => {}}
+          onSelectMarker={openMarker}
           onSelectSector={sector=>setSelectedSectorId(sector.id)}
           onDeleteMarker={handleDeleteMarker}
           onRouteToMarker={handleRouteToMarker}
         />
 
         {/* Primary Tactical Floating Action Buttons (Large 48dp+ for Gloved Use) */}
-        <div className="absolute bottom-6 right-5 z-[1000] flex flex-col items-end gap-3.5 pointer-events-auto">
+        <div className="absolute bottom-12 right-3 z-[1000] flex flex-col items-end gap-3.5 pointer-events-auto">
           {/* Active Route / Elevation Profile Button (Appears when route active) */}
           {activeRoute && (
             <button
               onClick={() => setIsElevationOpen(true)}
-              title="View direct distance and bearing"
+              title="View direct distance and bearing" aria-label="View direct distance and bearing"
               className="w-13 h-13 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl shadow-indigo-950/50 flex items-center justify-center transition-transform active:scale-95 border border-indigo-400/50"
             >
               <Mountain className="w-6 h-6" />
@@ -311,7 +344,7 @@ export default function App() {
               setIsChatOpen(true);
               setUnreadChatCount(0);
             }}
-            title="Local message log"
+            title="Local message log" aria-label="Local message log"
             className="relative w-13 h-13 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-100 border border-zinc-700 shadow-xl flex items-center justify-center transition-transform active:scale-95"
           >
             <MessageSquare className="w-6 h-6 text-sky-400" />
@@ -325,56 +358,40 @@ export default function App() {
           {/* Center Location FAB */}
           <button
             onClick={handleCenterUser}
-            title="Center map on device fix or demonstration origin"
+            title="Center map on device fix or demonstration origin" aria-label="Center map on reported position" disabled={userLocation.source==='unavailable'}
             className="w-13 h-13 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-100 border border-zinc-700 shadow-xl flex items-center justify-center transition-transform active:scale-95"
           >
             <Navigation className="w-6 h-6 text-emerald-400" />
           </button>
 
-          {/* Emergency SOS Panic Beacon FAB (Extra Large 64dp for Instant Emergency Access) */}
-          <button
-            onClick={handleToggleSos}
-            title={isSosActive ? "Stop local demo alarm" : "Start local demo alarm — no transmission"}
-            aria-label={isSosActive ? "Stop local demo alarm" : "Start local demo alarm — no transmission"}
-            className={`w-16 h-16 rounded-full flex items-center justify-center transition-all active:scale-90 shadow-2xl border-4 ${
-              isSosActive
-                ? 'bg-red-600 text-white border-white animate-bounce ring-8 ring-red-600/40'
-                : 'bg-red-700 hover:bg-red-600 text-white border-red-400 ring-4 ring-red-950/50'
-            }`}
-          >
-            <div className="flex flex-col items-center"><AlertOctagon className="w-6 h-6 stroke-[2.5]" /><span className="text-[9px] font-bold">LOCAL</span></div>
-          </button>
         </div>
 
-        {/* Quick Help & Operational HUD Overlay on Bottom-Left */}
-        <div className="absolute bottom-24 left-5 z-[1000] pointer-events-auto hidden sm:flex flex-col gap-2">
-          <div className="bg-zinc-950/90 backdrop-blur-md border border-zinc-800/80 rounded-xl p-3 shadow-lg max-w-[260px] text-xs font-mono">
-            <div className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider mb-1 flex items-center justify-between">
-              <span>{demo?'DEMONSTRATION SECTORS':'LOCAL SECTORS'} ({sectors.length})</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            </div>
-            <div className="space-y-1 text-[11px] text-zinc-300">
-              {sectors.slice(0, 5).map(sector => <div key={sector.id} className="flex justify-between gap-2"><span>{sector.name}</span><span>{sector.status.replace('_', ' ')}</span></div>)}
-            </div>
-            <div className="mt-2 pt-2 border-t border-zinc-800 text-[10px] text-zinc-400 flex items-center gap-1">
-              <Info className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <span>Tap sector to inspect or measure</span>
-            </div>
-          </div>
-        </div>
       </main>
+
+      {fieldOpen&&<ModalBoundary label="Field overview" onClose={closeField}><FieldPanel
+        demo={demo} now={now} markers={markers} sectors={sectors} peers={peers}
+        selected={selectedMarker} onSelect={setSelectedMarkerId} onClose={closeField}
+        onSector={sector=>{closeField();setSelectedSectorId(sector.id);}}
+        onEdit={editMarker} onDelete={handleDeleteMarker} onRecover={recoverMarker} canRecover={Boolean(recoverable)}
+        onMeasure={m=>{closeField();handleRouteToMarker(m);}} onHandover={exportHandover}
+        onDeveloper={()=>{closeField();setIsAndroidCodeOpen(true);}}
+        onAlarm={handleToggleSos} alarm={isSosActive}
+      /></ModalBoundary>}
 
       {/* Marker Selection Bottom Sheet */}
       {pendingDropCoords && (
+        <ModalBoundary label="Add local marker" onClose={()=>setPendingDropCoords(null)}>
         <MarkerSelectionSheet
           coordinates={pendingDropCoords}
           onClose={() => setPendingDropCoords(null)}
           onDropMarker={handleDropMarker}
         />
+        </ModalBoundary>
       )}
 
       {/* Broadcast Comms Bottom Sheet */}
       {isChatOpen && (
+        <ModalBoundary label="Local message log" onClose={()=>setIsChatOpen(false)}>
         <BroadcastChatSheet
           currentCallsign={callsign}
           messages={chatMessages}
@@ -382,10 +399,12 @@ export default function App() {
           onSendMessage={handleSendMessage}
           demo={demo}
         />
+        </ModalBoundary>
       )}
 
       {/* 3D SRTM Elevation Profile Modal */}
       {isElevationOpen && activeRoute && (
+        <ModalBoundary label="Direct distance and bearing" onClose={()=>setIsElevationOpen(false)}>
         <ElevationChartModal
           route={activeRoute}
           onClose={() => setIsElevationOpen(false)}
@@ -394,10 +413,12 @@ export default function App() {
             setIsElevationOpen(false);
           }}
         />
+        </ModalBoundary>
       )}
 
       {/* Offline Tile & Storage Manager Modal */}
       {isOfflineOpen && (
+        <ModalBoundary label="Map files and workspace" onClose={()=>setIsOfflineOpen(false)}>
         <OfflineManagerModal
           onClose={() => setIsOfflineOpen(false)}
           onImportCustomGeoJson={handleImportCustomGeoJson}
@@ -409,10 +430,12 @@ export default function App() {
           onDelete={()=>resetLocal(true)}
           recoveryRaw={recoveryRaw}
         />
+        </ModalBoundary>
       )}
 
       {/* Operational Sector Inspector Modal */}
       {selectedSector && (
+        <ModalBoundary label="Sector details" onClose={()=>setSelectedSectorId(null)}>
         <SectorDetailsModal
           sector={selectedSector}
           onClose={() => setSelectedSectorId(null)}
@@ -421,11 +444,12 @@ export default function App() {
           onUpdateStatus={handleUpdateSectorStatus}
           onRouteToSector={handleRouteToSector}
         />
+        </ModalBoundary>
       )}
 
       {/* Android Kotlin Project & Architecture Hub Modal */}
       {isAndroidCodeOpen && (
-        <AndroidCodeModal onClose={() => setIsAndroidCodeOpen(false)} />
+        <ModalBoundary label="Android developer source" onClose={()=>setIsAndroidCodeOpen(false)}><AndroidCodeModal onClose={() => setIsAndroidCodeOpen(false)} /></ModalBoundary>
       )}
     </div>
   );
