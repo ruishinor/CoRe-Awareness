@@ -61,3 +61,20 @@ test('public service source survives metadata and note redaction and repeated po
  const privatePath={...w,markers:[{...w.markers[0],observation:observation('import',null,100,'Private creator','https://www.oslo.kommune.no/private/account/123')}]};
  assert.equal(makePackage(privatePath,select,null,'selection',200).records.markers[0].observation.reference,undefined);
 });
+
+test('explicit service identity retains directory attribution without exporting incident-specific paths',()=>{
+ const ref='https://www.oslo.kommune.no/vann-og-avlop/stengt-vann/';
+ const incident=ref+'synthetic-notice';
+ const m={...marker,contactIds:[],observation:{...observation('import',null,100,'Private creator',incident),serviceSourceId:'oslo-stengt'}};
+ const w={...emptyWorkspace(),markers:[m]};
+ const select={...selection,areaIds:[],includeNotes:false,includeMetadata:false,includeView:false};
+ const p=makePackage(w,select,null,'selection',200);
+ assert.equal(p.records.markers[0].observation.reference,ref);
+ assert.equal(p.records.markers[0].observation.serviceSourceId,'oslo-stengt');
+ assert.ok(!JSON.stringify(p).includes('synthetic-notice'));
+ const imported=applyPackage(emptyWorkspace(),p,'add',false,300);
+ assert.equal(makePackage(imported,select,null,'selection',400).records.markers[0].observation.reference,ref);
+ assert.equal(makePackage(w,{...select,includeMetadata:true},null,'selection',200).records.markers[0].observation.reference,incident);
+ const mismatch={...w,markers:[{...m,observation:{...m.observation,serviceSourceId:'elvia'}}]};
+ assert.equal(makePackage(mismatch,select,null,'selection',200).records.markers[0].observation.reference,undefined);
+});
