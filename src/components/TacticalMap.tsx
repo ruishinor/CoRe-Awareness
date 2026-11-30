@@ -173,6 +173,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     return()=>{map.off('moveend zoomend resize',update);group.remove();renderer.remove();map.attributionControl.removeAttribution(attribution);};
   },[tileMode,localMap,offlinePackage,showTiles]);
 
+  useEffect(()=>{const map=mapInstanceRef.current;if(!map||!markers.some(m=>m.observation?.reference?.includes('© Kartverket')))return;const attribution='&copy; <a href="https://www.kartverket.no/">Kartverket</a> · CC BY 4.0';map.attributionControl.addAttribution(attribution);return()=>{map.attributionControl.removeAttribution(attribution);};},[markers]);
+
   // Handle Center Map on User trigger
   useEffect(() => {
     if (!mapInstanceRef.current || !centerTrigger || userLocation.source==='unavailable') return;
