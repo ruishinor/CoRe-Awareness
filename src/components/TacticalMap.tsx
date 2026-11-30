@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
+import { MapPin } from 'lucide-react';
 import { 
   MapMarker, 
   PeerLocation, 
@@ -50,6 +51,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onDeleteMarker,
   onRouteToMarker,
 }) => {
+  const [placementMode, setPlacementMode] = useState<'marker' | 'manual' | null>(null);
+  useEffect(() => { if (demo) { setPlacementMode(null); setPlacementError(null); } }, [demo]);
   const [placementError, setPlacementError] = useState<string | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -407,31 +410,37 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         style={{ transform: 'none' }}
       />
 
-      {/* Crosshair indicator */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-[650] opacity-60">
-        <div className="w-8 h-8 border border-zinc-400/50 rounded-full flex items-center justify-center">
-          <div className="w-1.5 h-1.5 bg-zinc-300 rounded-full" />
-        </div>
-      </div>
-
-      {/* Explicit crosshair placement; this is a sibling of the Leaflet container. */}
+      {/* The tip of the temporary location pin denotes the map center. Pan to position it; no gesture commits a record. */}
+      {!demo && placementMode && <div className="pointer-events-none absolute inset-0 z-[650]" aria-hidden="true">
+        <svg className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full drop-shadow-lg" width="32" height="40" viewBox="0 0 32 40">
+          <path d="M16 39 C12 33 1 22 1 16 A15 15 0 0 1 31 16 C31 22 20 33 16 39Z" fill="#0369a1" stroke="white" strokeWidth="2"/>
+          <circle cx="16" cy="15" r="5" fill="white"/>
+        </svg>
+      </div>}
       <div className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
-        <button disabled={demo} type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg"
-          onClick={() => {
+        {!demo && !placementMode && <>
+          <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg flex items-center gap-2" onClick={() => {setPlacementError(null);setPlacementMode('marker');}}><MapPin size={16}/> Add marker</button>
+          <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>
+        </>}
+        {!demo && placementMode && <>
+          <span className="bg-zinc-950 text-white text-xs p-2 rounded">Move the map to position the pin.</span>
+          <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg" onClick={() => {
             const map = mapInstanceRef.current;
             if (!map) return;
             map.stop();
             const center = map.wrapLatLng(map.getCenter());
             if (!isMapLatLng(center.lat, center.lng)) {
-              setPlacementError('Move the crosshair within the supported map latitude range.');
+              setPlacementError('Move the pin within the supported map latitude range.');
               return;
             }
             setPlacementError(null);
-            onMapCenterPlacement(center.lat, center.lng);
-          }}>
-          Place at crosshair
-        </button>
-        {!demo&&<button type="button" className="bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={()=>{const map=mapInstanceRef.current;if(!map)return;map.stop();const c=map.wrapLatLng(map.getCenter());onManualPosition(c.lat,c.lng);}}>Set manual position here</button>}
+            const mode = placementMode;
+            setPlacementMode(null);
+            if (mode === 'marker') onMapCenterPlacement(center.lat, center.lng);
+            else onManualPosition(center.lat, center.lng);
+          }}>Use pin location</button>
+          <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementMode(null);setPlacementError(null);}}>Cancel placement</button>
+        </>}
         {placementError && <span role="status" className="bg-zinc-950 text-amber-300 text-xs p-2 rounded">{placementError}</span>}
       </div>
 
