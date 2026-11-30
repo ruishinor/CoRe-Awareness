@@ -16,7 +16,7 @@ import {
   ChatMessage, 
   CalculatedRoute, 
   MapTileMode,
-  MarkerType
+  MarkerType, MarkerDetails, Contact
 } from './types/cop';
 import { 
   BASE_OPERATIONAL_CENTER, 
@@ -97,15 +97,18 @@ function LocalWorkspace() {
   const recoverable=[...workspace.changes].reverse().find(c=>c.objectType==='marker'&&c.action==='delete'&&c.before&&latestMarkerChanges.get(c.objectId)?.id===c.id&&!workspace.markers.some(m=>m.id===c.objectId));
   function recoverMarker(){
     if(demo||!recoverable?.before)return false;
-    const before=recoverable.before as typeof workspace.markers[number];
+    const original=recoverable.before as typeof workspace.markers[number];
+    const before={...original,contactIds:original.contactIds?.filter(id=>workspace.contacts.some(c=>c.id===id))};
     return commit(w=>({...w,markers:[before,...w.markers],changes:[...w.changes,change('marker','restore',null,before)]}));
   }
-  function editMarker(id:string,type:MarkerType,remarks:string,resolved:boolean){
+  function saveContact(contact:Contact){if(demo)return false;return commit(w=>({...w,contacts:[...w.contacts.filter(c=>c.id!==contact.id),contact]}));}
+  function deleteContact(id:string){if(demo||!window.confirm('Delete this contact and remove its associations from current markers? Historical backups may retain earlier references.'))return false;return commit(w=>({...w,contacts:w.contacts.filter(c=>c.id!==id),markers:w.markers.map(m=>({...m,contactIds:m.contactIds?.filter(c=>c!==id)}))}));}
+  function editMarker(id:string,type:MarkerType,remarks:string,resolved:boolean,details:MarkerDetails){
     if(demo)return false;
     return commit(w=>{
       const before=w.markers.find(m=>m.id===id);if(!before)throw new Error('Record no longer exists.');
       const at=Date.now();
-      const after={...before,type,remarks,priority:(type==='HAZARD'||type==='VICTIM'?'CRITICAL':'ROUTINE') as MapMarker['priority'],resolvedAt:resolved?(before.resolvedAt??at):undefined,observation:{...before.observation,modifiedAt:at}};
+      const after={...before,...details,type,remarks,resolvedAt:resolved?(before.resolvedAt??at):undefined,observation:{...before.observation,modifiedAt:at}};
       return {...w,markers:w.markers.map(m=>m.id===id?after:m),changes:[...w.changes,change('marker','edit',before,after,at)]};
     });
   }
@@ -177,10 +180,10 @@ function LocalWorkspace() {
     setPendingDropCoords({ lat, lng });
   }, [demo]);
 
-  const handleDropMarker=useCallback((type:MarkerType,remarks:string)=>{
+  const handleDropMarker=useCallback((type:MarkerType,remarks:string,details:MarkerDetails)=>{
     if(demo||!pendingDropCoords)return false;
     const at=Date.now();
-    const marker={id:newId(),type,latitude:pendingDropCoords.lat,longitude:pendingDropCoords.lng,createdBy:ACTOR,timestamp:at,remarks,priority:(type==='HAZARD'||type==='VICTIM'?'CRITICAL':'ROUTINE') as MapMarker['priority'],observation:observation('manual',at,at)};
+    const marker={id:newId(),type,latitude:pendingDropCoords.lat,longitude:pendingDropCoords.lng,createdBy:ACTOR,timestamp:at,remarks,...details,observation:observation('manual',at,at)};
     if(!commit(w=>({...w,markers:[marker,...w.markers],changes:[...w.changes,change('marker','create',null,marker,at)]})))return false;
     setPendingDropCoords(null);playRadioChirp(false);return true;
   },[demo,pendingDropCoords,commit]);
@@ -382,6 +385,7 @@ function LocalWorkspace() {
 
       {fieldOpen&&<ModalBoundary error={error} label="Field overview" onClose={closeField}><FieldPanel
         demo={demo} now={now} markers={markers} sectors={sectors} peers={peers}
+        contacts={workspace.contacts} onSaveContact={saveContact} onDeleteContact={deleteContact}
         selected={selectedMarker} onSelect={setSelectedMarkerId} onClose={closeField}
         onSector={sector=>{closeField();setSelectedSectorId(sector.id);}}
         onEdit={editMarker} onDelete={handleDeleteMarker} onRecover={recoverMarker} canRecover={Boolean(recoverable)}
@@ -396,6 +400,7 @@ function LocalWorkspace() {
         <MarkerSelectionSheet
           coordinates={pendingDropCoords}
           onClose={() => setPendingDropCoords(null)}
+          contacts={workspace.contacts}
           onDropMarker={handleDropMarker}
         />
         </ModalBoundary>
