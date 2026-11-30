@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/release-assurance.yml'
       - 'scripts/release-assurance.py'
+      - 'scripts/collect-third-party-notices.py'
       - 'bun.lock'
       - 'package.json'
       - 'vercel.json'
@@ -26,6 +27,14 @@ jobs:
           python3 scripts/release-assurance.py
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+      - name: Collect installed-package notice evidence
+        run: python3 scripts/collect-third-party-notices.py "$RUNNER_TEMP/core-third-party-notices"
+      - name: Retain package notice inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: third-party-notice-inventory
+          path: ${{ runner.temp }}/core-third-party-notices
+          if-no-files-found: error
       - name: Record locked dependency advisory results
         run: |
           set +e
