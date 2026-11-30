@@ -34,6 +34,7 @@ interface TacticalMapProps {
   offlinePackage?:PilotPackage|null;
   isSosActive: boolean;
   centerTrigger?: number;
+  mapTarget?: {lat:number;lng:number}|null;
   onMapCenterPlacement: (lat: number, lng: number) => void;
   onSelectMarker: (marker: MapMarker) => void;
   onSelectSector: (sector: OperationalSector) => void;
@@ -59,6 +60,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   offlinePackage=null,
   isSosActive,
   centerTrigger,
+  mapTarget,
   onMapCenterPlacement,
   onSelectMarker,
   onSelectSector,
@@ -169,6 +171,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       easeLinearity: 0.25,
     });
   }, [centerTrigger]);
+
+  useEffect(()=>{if(mapTarget&&isMapLatLng(mapTarget.lat,mapTarget.lng))mapInstanceRef.current?.setView([mapTarget.lat,mapTarget.lng],15,{animate:false});},[mapTarget]);
 
   // Update User Marker & Accuracy Circle
   useEffect(() => {
