@@ -1,8 +1,9 @@
 import React,{useState,useRef} from 'react';
 import {municipalities,categories,relevantSources,statuses,manualReport,incorporationText,sources,parseServiceLibrary,writeServiceLibrary,SERVICE_LIBRARY_KEY,type Category,type Source,type ReportStatus,type ServiceLibrary,type SavedServiceReport} from '../domain/serviceAwareness';
+import {MunicipalityLookup,type GeographicTarget} from './MunicipalityLookup';
 const button='min-h-[44px] rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-sm text-zinc-100';
 const input='block w-full min-h-[44px] bg-zinc-950 border border-zinc-700 rounded p-2';
-type Props={onClose:()=>void;mapCenter:{lat:number;lng:number}|null;anchors:{id:string;label:string;lat:number;lng:number}[];onIncorporate:(lat:number,lng:number,notes:string,reference:string)=>boolean};
+type Props={geographicTargets:GeographicTarget[];onClose:()=>void;mapCenter:{lat:number;lng:number}|null;anchors:{id:string;label:string;lat:number;lng:number}[];onIncorporate:(lat:number,lng:number,notes:string,reference:string)=>boolean};
 export function ServicesPanel(p:Props){
  const [query,setQuery]=useState(''),[ids,setIds]=useState<string[]>([]),[category,setCategory]=useState<Category|'all'>('all');
  const [source,setSource]=useState<Source|null>(null),[title,setTitle]=useState(''),[summary,setSummary]=useState(''),[url,setUrl]=useState(''),[status,setStatus]=useState<ReportStatus>('reported outage'),[error,setError]=useState(''),[message,setMessage]=useState('');
@@ -42,7 +43,8 @@ export function ServicesPanel(p:Props){
  <label className="block">Search pilot municipalities<input className={input} value={query} onChange={e=>setQuery(e.target.value)}/></label>
  <div className="flex flex-wrap gap-1">{visible.map(m=><button key={m.id} className={button} aria-pressed={ids.includes(m.id)} onClick={()=>setIds(v=>v.includes(m.id)?v.filter(id=>id!==m.id):[...v,m.id])}>{ids.includes(m.id)?'✓ ':''}{m.name} ({m.id})</button>)}</div>
  {!visible.length&&<p>No matching pilot municipality.</p>}
- <p className="text-sm">Choose one or more municipalities. This is not a boundary or provider-coverage lookup. National provider links are always included.</p>
+ <p className="text-sm">Choose one or more municipalities manually or use local boundary matching. Administrative boundaries do not establish provider coverage. National provider links are always included.</p>
+ <MunicipalityLookup targets={p.geographicTargets} onSelect={setIds}/>
  <label htmlFor="service-category">Service</label><select id="service-category" className={input} value={category} onChange={e=>setCategory(e.target.value as Category|'all')}><option value="all">All services</option>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
  </>}
  {tab==='bookmarks'&&<p>Saved source links are kept separately from workspace contacts and records on this device. Links need a connection; the directory itself is part of the app.</p>}

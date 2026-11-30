@@ -46,3 +46,16 @@ test('view-only package reconstructs matching display state without transferring
  assert.throws(()=>applyPackage(current,p,'replace',true));
  assert.deepEqual(validateWorkspace(next),next);
 });
+
+test('public service source survives metadata and note redaction and repeated portable sharing',()=>{
+ const ref='https://www.oslo.kommune.no/vann-og-avlop/stengt-vann/';
+ const w={...emptyWorkspace(),markers:[{...marker,contactIds:[],observation:observation('import',null,100,'Private creator',ref)}]};
+ const select={...selection,areaIds:[],includeNotes:false,includeMetadata:false,includeView:false};
+ const p=makePackage(w,select,null,'selection',200);assert.equal(p.records.markers[0].observation.reference,ref);
+ assert.equal(p.records.markers[0].observation.creator,'Exported record');assert.equal(p.records.markers[0].remarks,'');
+ const imported=applyPackage(emptyWorkspace(),p,'add',false,300);
+ assert.equal(imported.markers[0].observation.reference,ref);
+ assert.equal(makePackage(imported,select,null,'selection',400).records.markers[0].observation.reference,ref);
+ const privateRef={...w,markers:[{...w.markers[0],observation:observation('import',null,100,'Private creator',ref+'?account=123')}]};
+ assert.equal(makePackage(privateRef,select,null,'selection',200).records.markers[0].observation.reference,undefined);
+});

@@ -42,6 +42,7 @@ import { ElevationChartModal } from './components/ElevationChartModal';
 import { OfflineManagerModal } from './components/OfflineManagerModal';
 import { SectorDetailsModal } from './components/SectorDetailsModal';
 import { AndroidCodeModal } from './components/AndroidCodeModal';
+import type {GeographicTarget} from './components/MunicipalityLookup';
 import { ServicesPanel } from './components/ServicesPanel';
 import { FieldPanel } from './components/FieldPanel';
 import { ModalBoundary } from './components/ModalBoundary';
@@ -123,6 +124,16 @@ function LocalWorkspace() {
       const after={...before,...details,type,remarks,resolvedAt:resolved?(before.resolvedAt??at):undefined,observation:{...before.observation,modifiedAt:at}};
       return {...w,markers:w.markers.map(m=>m.id===id?after:m),changes:[...w.changes,change('marker','edit',before,after,at)]};
     });
+  }
+  function serviceTargets():GeographicTarget[]{
+    const targets:GeographicTarget[]=[];
+    const v=currentView.current;if(v)targets.push({id:'centre',label:'Current map centre',target:{kind:'point',position:[v.lng,v.lat]}});
+    for(const m of workspace.markers)targets.push({id:'marker:'+m.id,label:(m.savedName?'Saved location: '+m.savedName:'Marker: '+(m.remarks.split('\n')[0]||m.type).slice(0,70)),target:{kind:'point',position:[m.longitude,m.latitude]}});
+    for(const a of workspace.areas)targets.push({id:'area:'+a.id,label:'Area: '+a.name,target:{kind:'area',ring:a.coordinates.map(toGeoPosition)}});
+    for(const s of workspace.sectors)targets.push({id:'sector:'+s.id,label:'Sector: '+s.name,target:{kind:'area',ring:s.coordinates.map(toGeoPosition)}});
+    if(userLocation.source==='device'&&positionStatus!=='stale')targets.push({id:'device',label:'Current device fix (local only)',target:{kind:'point',position:[userLocation.lng,userLocation.lat]}});
+    if(userLocation.source==='manual')targets.push({id:'manual',label:'Manually reported position',target:{kind:'point',position:[userLocation.lng,userLocation.lat]}});
+    return targets;
   }
   function incorporateService(lat:number,lng:number,notes:string,reference:string){
     if(demo||!isMapLatLng(lat,lng)||notes.length>2000)return false;
@@ -457,7 +468,7 @@ function LocalWorkspace() {
         onAlarm={handleToggleSos} alarm={isSosActive}
       /></ModalBoundary>}
 
-      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel anchors={workspace.markers.filter(m=>m.savedName).map(m=>({id:m.id,label:m.savedName!,lat:m.latitude,lng:m.longitude}))} mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onIncorporate={incorporateService}/></ModalBoundary>}
+      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel geographicTargets={serviceTargets()} anchors={workspace.markers.filter(m=>m.savedName).map(m=>({id:m.id,label:m.savedName!,lat:m.latitude,lng:m.longitude}))} mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onIncorporate={incorporateService}/></ModalBoundary>}
 
       {!demo&&portableOpen&&<ModalBoundary error={error} label="Portable workspaces" onClose={()=>setPortableOpen(false)}><PortableWorkspacePanel workspace={workspace} currentView={currentView.current} onClose={()=>setPortableOpen(false)} onDownload={downloadJson} onApply={importPortable} onRestore={restoreLocal}/></ModalBoundary>}
 

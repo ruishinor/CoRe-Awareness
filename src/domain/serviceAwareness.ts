@@ -80,3 +80,13 @@ export function writeServiceLibrary(storage:Pick<Storage,'getItem'|'setItem'>,ex
  const raw=JSON.stringify(next);parseServiceLibrary(raw);
  storage.setItem(SERVICE_LIBRARY_KEY,raw);return raw;
 }
+
+// Retain only a public, allowlisted source URL when sharing redacted workspace records.
+// Do not interpret a reference as an authenticated provider report.
+export function publicServiceReference(value:unknown):string|undefined{
+ if(typeof value!=='string'||value.length>500)return undefined;
+ try{const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)return undefined;
+ if(!sources.some(s=>s.access==='manual incorporation'&&new URL(s.url).origin===url.origin))return undefined;
+ return url.href;
+ }catch{return undefined;}
+}

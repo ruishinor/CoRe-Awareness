@@ -13,3 +13,6 @@ Complete homepage, contacts, advisories, provider resolution, municipality bound
 
 ## Second increment
 See [source governance and local service library](CA-A09-source-governance.md). Expanded public directory, public duty contacts, saved source IDs and separately stored manual reports. Geographic selection remains manual; optional saved location can anchor deliberate marker placement. Candidate awaiting exact-revision validation.
+
+## Local geographical lookup and attribution candidate
+The independently tested PR #26 boundary domain is integrated in the expanded directory branch. A deliberate preparation action retrieves only five fixed municipality identifiers, caches separately, retains prior data on errors and performs local point or area intersections. No location is sent. Boundary age review threshold is a local 30-day convention, not a source update guarantee. Lookup can use map centre, marker, saved location, area, sector, manual position or a current device fix. Coverage is explicitly limited to the pilot municipalities. Allowlisted public service URLs are retained through portable metadata redaction/import; private query parameters are not retained by the redaction path. Existing manual markers remain unverified; full and map export source provenance extensions remain open.

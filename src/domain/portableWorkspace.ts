@@ -1,3 +1,4 @@
+import {publicServiceReference} from './serviceAwareness';
 import type {MapMarker,OperationalSector,GeographicArea,Contact,ObservationMeta,MapView} from '../types/cop';
 import {MAX_BACKUP_BYTES,emptyWorkspace,validateWorkspace,validateView,observation,change,type Workspace,type Observed} from './workspace';
 export type ContactMode='none'|'associated'|'manual'|'all';
@@ -11,7 +12,7 @@ const object=(v:unknown):Record<string,unknown>=>v!==null&&typeof v==='object'&&
 const keys=(v:Record<string,unknown>,allowed:string[])=>{if(Object.keys(v).some(k=>!allowed.includes(k)))fail('Unsupported package fields.');};
 const array=(v:unknown):unknown[]=>Array.isArray(v)?v:fail('Expected package record collection.');
 const bounded=(raw:unknown)=>{if(new TextEncoder().encode(JSON.stringify(raw)).byteLength>MAX_BACKUP_BYTES)fail('Package exceeds the 5 MB limit.');};
-const attribution=(m:ObservationMeta)=>m.reference?.startsWith('© Kartverket')?m.reference:undefined;
+const attribution=(m:ObservationMeta)=>m.reference?.startsWith('© Kartverket')?m.reference:publicServiceReference(m.reference);
 function copyMeta(m:ObservationMeta,include:boolean,at:number):ObservationMeta{
  return include?{creator:m.creator,source:m.source,observedAt:m.observedAt,modifiedAt:m.modifiedAt,uncertainty:'unverified',reference:m.reference}:{creator:'Exported record',source:'import',observedAt:null,modifiedAt:at,uncertainty:'unverified',reference:attribution(m)};
 }
@@ -69,7 +70,7 @@ export function applyPackage(current:Workspace,input:unknown,mode:'add'|'replace
  const existingContacts=new Map(base.contacts.map(c=>[c.id,c]));
  if(mode!=='view')for(const c of records.contacts){const existing=existingContacts.get(c.id);if(existing&&JSON.stringify(copyContact(existing,true))!==JSON.stringify(c))fail('Contact ID conflicts with an existing contact. No records were imported.');}
  const reattribute=<T extends {observation:ObservationMeta}>(v:T):T=>{
-   const m=v.observation,ref=[attribution(m),'Portable package '+p.exportedAt+' · original source '+m.source,m.reference&&!attribution(m)?m.reference:undefined].filter(Boolean).join(' · ');
+   const m=v.observation,ref=publicServiceReference(m.reference)??[attribution(m),'Portable package '+p.exportedAt+' · original source '+m.source,m.reference&&!attribution(m)?m.reference:undefined].filter(Boolean).join(' · ');
    return {...v,observation:observation('import',m.observedAt,at,m.creator,ref)};
  };
  const novel=<T extends {id:string;observation:ObservationMeta}>(incoming:T[],old:T[])=>incoming.filter(v=>!old.some(x=>x.id===v.id)).map(reattribute);
