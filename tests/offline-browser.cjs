@@ -67,6 +67,20 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   await page.getByText(/Offline pilot · selected features only|Partial coverage · outside pilot is blank/).waitFor();
   await page.locator('.leaflet-offlineGeography-pane canvas').waitFor({state:'visible'});
   assert.deepEqual(await snap(page),first);
+  await click(page,'Field overview');
+  await page.getByText('Developer and demonstration tools',{exact:true}).click();
+  const noticeOpened = page.waitForEvent('popup');
+  await page.getByRole('link',{name:'Browser notices',exact:true}).click();
+  const notices = await noticeOpened;
+  const noticeUrl = new URL('/third-party-notices.txt',url).href;
+  await notices.waitForURL(noticeUrl,{waitUntil:'domcontentloaded'});
+  assert.equal(await notices.evaluate(()=>navigator.onLine),false);
+  const noticeText = await notices.locator('body').innerText();
+  for (const entry of ['react-dom','tailwindcss','JSZip browser distribution','Jean-loup Gailly and Mark Adler']) {
+    assert.ok(noticeText.includes(entry),'Missing browser notice: '+entry);
+  }
+  await notices.close();
+  await click(page,'Close');
   await click(page,'Add marker');await click(page,'Use pin location');
   await page.getByPlaceholder('e.g. 2 adults stranded, requires winch extraction...').fill('Second synthetic observation offline');
   await click(page,'Save local marker');const second=await snap(page);assert.equal(second.markers.length,2);
