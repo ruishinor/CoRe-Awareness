@@ -1,3 +1,4 @@
+import {ServiceAttachmentList} from './ServiceAttachmentList';
 import {publicServiceReference} from '../domain/serviceAwareness';
 import {AdaptiveNotes,MarkerAttributes,normalizedAttributes,quickPresets} from './MarkerSelectionSheet';
 import React,{useState} from 'react';
@@ -5,7 +6,7 @@ import {composeNotes,type MapMarker,type PeerLocation,type OperationalSector,typ
 import {formatCoordinates} from '../utils/geoUtils';
 import {freshness,isObservation,markerLabels,sectorLabels} from '../domain/fieldWorkflow';
 
-type Props={demo:boolean;now:number;markers:MapMarker[];sectors:OperationalSector[];peers:PeerLocation[];selected:MapMarker|null;onSelect:(id:string|null)=>void;onSector:(sector:OperationalSector)=>void;onClose:()=>void;onEdit:(id:string,type:MarkerType,remarks:string,resolved:boolean,details:MarkerDetails)=>boolean;contacts:Contact[];onSaveContact:(c:Contact)=>boolean;onDeleteContact:(id:string)=>boolean;onDelete:(id:string)=>void;onRecover:()=>boolean;canRecover:boolean;onMeasure:(marker:MapMarker)=>void;onCenterMarker:(marker:MapMarker)=>void;onHandover:()=>void;onOpenPortable:()=>void;onDeveloper:()=>void;onAlarm:()=>void;alarm:boolean};
+type Props={demo:boolean;now:number;markers:MapMarker[];sectors:OperationalSector[];peers:PeerLocation[];selected:MapMarker|null;onSelect:(id:string|null)=>void;onSector:(sector:OperationalSector)=>void;onClose:()=>void;onEdit:(id:string,type:MarkerType,remarks:string,resolved:boolean,details:MarkerDetails)=>boolean;onRemoveServiceAttachment?:(target:string,id:string)=>boolean;contacts:Contact[];onSaveContact:(c:Contact)=>boolean;onDeleteContact:(id:string)=>boolean;onDelete:(id:string)=>void;onRecover:()=>boolean;canRecover:boolean;onMeasure:(marker:MapMarker)=>void;onCenterMarker:(marker:MapMarker)=>void;onHandover:()=>void;onOpenPortable:()=>void;onDeveloper:()=>void;onAlarm:()=>void;alarm:boolean};
 const button='min-h-[44px] rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-sm text-zinc-100 hover:bg-zinc-700';
 function MarkerEditor({marker,p}:{marker:MapMarker;p:Props}){
  const [type,setType]=useState(marker.type),[remarks,setRemarks]=useState(marker.freeNotes??marker.remarks),[resolved,setResolved]=useState(Boolean(marker.resolvedAt));
@@ -23,6 +24,7 @@ function MarkerEditor({marker,p}:{marker:MapMarker;p:Props}){
  <p>{formatCoordinates(marker.latitude,marker.longitude)}</p>
  <p>Source: {marker.observation?.source??'fictional'} · {marker.observation?.creator??marker.createdBy}</p>
  {publicServiceReference(marker.observation?.reference)&&<p>Manually incorporated service information; location and service status are not verified. The reference may be a public directory rather than the exact report. <a className="underline" href={publicServiceReference(marker.observation?.reference)} target="_blank" rel="noopener noreferrer">Open source reference</a></p>}
+ <ServiceAttachmentList items={marker.serviceAttachments} onRemove={!p.demo&&p.onRemoveServiceAttachment?id=>p.onRemoveServiceAttachment!('marker:'+marker.id,id):undefined}/>
  <p>{marker.resolvedAt?'Resolved locally':'Open record'} · {p.demo?'Read only':'No shared acknowledgement'}</p>
  {p.demo?<p className="whitespace-pre-wrap break-words">{marker.remarks}</p>:<form className="space-y-3" onSubmit={e=>{e.preventDefault();if(summary.length<=2000&&p.onEdit(marker.id,type,summary,resolved,{...normalizedAttributes(type,attributes),noteSuggestions:suggestions,freeNotes:remarks.trim()}))p.onSelect(null);}}>
  <label className="block">Category<select className={'block w-full mt-1 '+button} value={type} onChange={e=>setType(e.target.value as MarkerType)}>{Object.entries(markerLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
