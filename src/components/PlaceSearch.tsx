@@ -31,7 +31,7 @@ export function PlaceSearch({markers,offline,onCenter,onCreate,onOpen}:{markers:
  {local.map(r=><button key={r.id} className={button+' w-full text-left'} onClick={()=>choose(r)}>{r.label}<span className="block text-xs text-zinc-400">{r.detail} · Saved locally</span></button>)}
  <div className="flex flex-wrap gap-2"><label className="sr-only" htmlFor="place-search-kind">Search type</label><select id="place-search-kind" className={button} value={kind} onChange={e=>setKind(e.target.value as SearchKind)}><option value="address">Norwegian address</option><option value="place">Norwegian place name</option></select><button className={button} disabled={!allowed||query.trim().length<3} onClick={()=>void search()}>Search online</button></div>
  {typeaheadAvailable&&<label className="flex gap-2 min-h-[44px] items-center"><input type="checkbox" checked={typeahead} onChange={e=>setTypeahead(e.target.checked)}/>Online suggestions as you type</label>}
- <p className="text-xs text-zinc-300">{allowed?'Online search sends the typed query to Kartverket. Do not enter sensitive operational details.':'Online search unavailable. Saved places remain searchable.'}</p>
+ <p className="text-xs text-zinc-300">{allowed?'Online search sends the typed query to Kartverket. Do not enter sensitive operational details.':offline?'Online search is disabled while using the local map. Saved places remain searchable.':'Online search unavailable. Saved places remain searchable.'}</p>
  {status&&<p role="status">{status}</p>}
  {remote.map(r=><button key={r.id} className={button+' w-full text-left'} onClick={()=>choose(r)}>{r.label}<span className="block text-xs text-zinc-400">{r.detail} · {r.lat.toFixed(4)}, {r.lng.toFixed(4)}</span></button>)}
  </>}
