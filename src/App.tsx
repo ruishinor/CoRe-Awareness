@@ -167,7 +167,7 @@ function LocalWorkspace() {
   function switchMode() {clearTransient();setDemo(v=>!v);}
   function resetLocal(remove:boolean) {
     if(demo)return;
-    if(window.confirm(remove?'Delete the saved local workspace, including its change history?':'Replace the saved local workspace with an empty one? Export first if needed.')&&reset(remove)){clearTransient();restoreMapView({lat:BASE_OPERATIONAL_CENTER[0],lng:BASE_OPERATIONAL_CENTER[1],zoom:15,basemap:'dark'});}
+    if(window.confirm(remove?'Delete the saved local workspace, including its change history? Saved service reports and bookmarks remain separate.':'Replace the saved local workspace with an empty one? Saved service reports and bookmarks remain separate. Export first if needed.')&&reset(remove)){clearTransient();restoreMapView({lat:BASE_OPERATIONAL_CENTER[0],lng:BASE_OPERATIONAL_CENTER[1],zoom:15,basemap:'dark'});}
   }
   function restoreLocal(data:unknown) {
     if(demo)throw new Error('Switch to the local workspace first.');
@@ -468,7 +468,7 @@ function LocalWorkspace() {
         onAlarm={handleToggleSos} alarm={isSosActive}
       /></ModalBoundary>}
 
-      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel geographicTargets={serviceTargets()} anchors={workspace.markers.filter(m=>m.savedName).map(m=>({id:m.id,label:m.savedName!,lat:m.latitude,lng:m.longitude}))} mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onIncorporate={incorporateService}/></ModalBoundary>}
+      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel geographicTargets={serviceTargets()} anchors={workspace.markers.filter(m=>m.savedName).map(m=>({id:m.id,label:m.savedName!,lat:m.latitude,lng:m.longitude}))} mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onDownload={downloadJson} onIncorporate={incorporateService}/></ModalBoundary>}
 
       {!demo&&portableOpen&&<ModalBoundary error={error} label="Portable workspaces" onClose={()=>setPortableOpen(false)}><PortableWorkspacePanel workspace={workspace} currentView={currentView.current} onClose={()=>setPortableOpen(false)} onDownload={downloadJson} onApply={importPortable} onRestore={restoreLocal}/></ModalBoundary>}
 
