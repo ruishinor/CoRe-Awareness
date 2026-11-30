@@ -16,6 +16,8 @@ jobs:
       - run: bun run lint
       - run: bun run build
       - name: Bounded isolated browser scenario
+        env:
+          CA_ACQUIRE_PILOT: ${{ github.event_name == 'pull_request' && github.head_ref == 'ca-a05-offline' }}
         run: |
           npm install --prefix "$RUNNER_TEMP/core-awareness-browser" --no-save --package-lock=false playwright@1.51.1
           bun run preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/core-awareness-preview.log" 2>&1 &
@@ -28,3 +30,17 @@ jobs:
           curl --fail --silent http://127.0.0.1:4173/ >/dev/null
           NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/workspace-browser.cjs
           NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/offline-browser.cjs
+          if [ "$CA_ACQUIRE_PILOT" = "true" ]; then
+            if bun scripts/prepare-pilot.ts "$RUNNER_TEMP/oslo-north-pilot.json"; then
+              CA_REAL_PILOT="$RUNNER_TEMP/oslo-north-pilot.json" NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/offline-browser.cjs
+            else
+              echo "::warning::Actual OSM pilot acquisition failed. Real geographical acceptance remains blocked."
+            fi
+          fi
+      - name: Preserve acquired pilot data (ODbL 1.0)
+        if: always() && github.event_name == 'pull_request' && github.head_ref == 'ca-a05-offline'
+        uses: actions/upload-artifact@v4
+        with:
+          name: oslo-north-pilot-odbl
+          path: ${{ runner.temp }}/oslo-north-pilot.json
+          if-no-files-found: ignore
