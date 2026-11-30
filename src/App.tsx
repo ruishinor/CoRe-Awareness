@@ -135,7 +135,7 @@ function LocalWorkspace() {
   }
   function restoreLocal(data:unknown) {
     if(demo)throw new Error('Switch to the local workspace first.');
-    if(!window.confirm('Replace the entire local workspace with this backup?'))throw new Error('Restore cancelled.');
+    if(!window.confirm('Replace the entire local workspace with this backup or handover? This does not join a shared session.'))throw new Error('Restore cancelled.');
     if(!restore(data))throw new Error('Workspace restore failed. See storage status.');
     clearTransient();
   }
