@@ -39,6 +39,15 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   await input.setInputFiles({name:'pilot.json',mimeType:'application/json',buffer:payload});
   await page.getByText('Package imported and read back successfully.',{exact:true}).waitFor();
   const committed=await packageBytes(page);assert.ok(committed);
+  await page.getByText(process.env.CA_REAL_PILOT?'Package matches trusted release fingerprint':'Source claim unverified — structurally valid only',{exact:true}).waitFor();
+  if(process.env.CA_REAL_PILOT){
+    const tampered=JSON.parse(payload.toString());tampered.features[0].properties.kind=tampered.features[0].properties.kind==='road'?'path':'road';
+    await input.setInputFiles({name:'tampered.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(tampered))});
+    await page.getByText('Source claim unverified — structurally valid only',{exact:true}).waitFor();
+    await input.setInputFiles({name:'pilot.json',mimeType:'application/json',buffer:payload});
+    await page.getByText('Package matches trusted release fingerprint',{exact:true}).waitFor();
+    assert.equal(await packageBytes(page),committed);
+  }
   await input.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});
   await page.getByText('Unsupported package format or source',{exact:true}).waitFor();
   assert.equal(await packageBytes(page),committed);

@@ -1,12 +1,15 @@
 import {MAX_PACKAGE_BYTES,validatePackage,type PilotPackage} from './offlineGeography';
+import {checkPilotTrust} from './pilotTrust';
 const NAME='ca-geography-v1';
 const key=()=>new URL('/__ca_offline_geography__/oslo-north.json',location.origin).href;
-export type StoredPilot={data:PilotPackage;bytes:number};
+export type StoredPilot={data:PilotPackage;bytes:number;sha256:string;releaseVerified:boolean};
 export async function loadPilot():Promise<StoredPilot|null>{
   const cache=await caches.open(NAME);
   const response=await cache.match(key());if(!response)return null;
   const blob=await response.blob();if(blob.size>MAX_PACKAGE_BYTES)throw Error('Stored package exceeds size limit');
-  return {data:validatePackage(JSON.parse(await blob.text())),bytes:blob.size};
+  const data=validatePackage(JSON.parse(await blob.text()));
+  const canonical=new Blob([JSON.stringify(data)]);
+  return {data,bytes:blob.size,...await checkPilotTrust(await canonical.arrayBuffer())};
 }
 export async function savePilot(value:unknown):Promise<StoredPilot>{
   const data=validatePackage(value);

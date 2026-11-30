@@ -36,6 +36,7 @@ export function OfflineCoveragePanel({offline,sharedMode=false}:{offline:Offline
     {offline.storageError&&<p role="alert">{offline.storageError}</p>}
     <p className="text-xs text-zinc-300">{PILOT.name} · 59.94–59.96° N, 10.72–10.76° E. Selected roads, paths and water lines/outlines only. No buildings, terrain, labels, routing or completeness guarantee.</p>
     {offline.stored&&<div className="text-xs">Format v{offline.stored.data.schema} · OSM snapshot {offline.stored.data.snapshot} · {offline.stored.data.features.length} line segments · {offline.stored.bytes.toLocaleString()} stored bytes (package payload, not browser overhead)</div>}
+    {offline.stored&&<div className="text-xs space-y-1"><p className={offline.stored.releaseVerified?'text-emerald-300':'text-amber-300'}>{offline.stored.releaseVerified?'Package matches trusted release fingerprint':'Source claim unverified — structurally valid only'}</p><p className="break-all">SHA-256: {offline.stored.sha256}</p></div>}
     <p className="text-xs">Data: <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · ODbL 1.0</a>. Preparing contacts the Overpass data service for this fixed pilot, not your location or observations.</p>
     <div className="flex flex-wrap gap-2">
       <button disabled={busy||!offline.online} className="bg-sky-800 disabled:opacity-50 rounded p-2" onClick={download}>Prepare pilot</button>
