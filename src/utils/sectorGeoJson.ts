@@ -1,4 +1,4 @@
-import { LOCAL_MARKER_TYPES, type MapMarker, type MarkerType, type OperationalSector } from '../types/cop';
+import { LOCAL_MARKER_TYPES, type MapMarker, type MarkerType, type OperationalSector, type GeographicArea } from '../types/cop';
 
 export type LatLng = [number, number];
 type Position = [number, number]; // RFC 7946 [longitude, latitude]
@@ -81,8 +81,12 @@ export function sectorFeature(s: OperationalSector) {
   const ring = normalizeSectorRing(s.coordinates.map(toGeoPosition)).map(toGeoPosition);
   return { type: 'Feature', properties: {id:s.id,name:s.name,status:s.status,assignedTeam:s.assignedTeam,priority:s.priority,areaKm2:sectorAreaKm2(ring.map(([lng,lat])=>[lat,lng])),notes:s.notes}, geometry:{type:'Polygon',coordinates:[[...ring,ring[0]]]}};
 }
+export function areaFeature(a:GeographicArea){
+ const ring=normalizeSectorRing(a.coordinates.map(toGeoPosition)).map(toGeoPosition);
+ return {type:'Feature',properties:{kind:'area',id:a.id,name:a.name,purpose:a.purpose,notes:a.notes,color:a.color,fillOpacity:a.fillOpacity,visible:a.visible},geometry:{type:'Polygon',coordinates:[[...ring,ring[0]]]}};
+}
 export function markerFeature(m: MapMarker) {
-  return {type:'Feature',properties:{id:m.id,type:m.type,remarks:m.remarks,createdBy:m.createdBy,timestamp:m.timestamp,priority:m.priority,elevationMeters:m.elevationMeters,supportingPurposes:m.supportingPurposes,noteSuggestions:m.noteSuggestions,freeNotes:m.freeNotes,savedName:m.savedName,address:m.address,referenceState:m.referenceState},geometry:{type:'Point',coordinates:toGeoPosition([m.latitude,m.longitude])}};
+  return {type:'Feature',properties:{id:m.id,type:m.type,remarks:m.remarks,createdBy:m.createdBy,timestamp:m.timestamp,priority:m.priority,elevationMeters:m.elevationMeters,supportingPurposes:m.supportingPurposes,noteSuggestions:m.noteSuggestions,freeNotes:m.freeNotes,savedName:m.savedName,address:m.address,referenceState:m.referenceState,sourceReference:m.observation?.reference?.includes('© Kartverket')?m.observation.reference:undefined},geometry:{type:'Point',coordinates:toGeoPosition([m.latitude,m.longitude])}};
 }
 function plain(value: unknown, fallback: string, key: string): string {
   if (value === undefined) return fallback;
@@ -95,14 +99,14 @@ function choice<const T extends string>(value: unknown, allowed: readonly T[], f
   return value as T;
 }
 const MARKER_TYPES: readonly MarkerType[] = ['HAZARD','VICTIM','STAGING_AREA','MEDICAL','WATER','SUPPLY','RALLY'];
-export interface ImportedMapData { sectors: OperationalSector[]; markers: MapMarker[]; skippedDemoPeers: number; }
+export interface ImportedMapData { sectors: OperationalSector[]; areas: Omit<GeographicArea,'observation'>[]; markers: MapMarker[]; skippedDemoPeers: number; }
 
 /** All-or-nothing import of supported operational features. Demo telemetry is never imported as live data. */
-export function parseMapGeoJson(data: unknown, fileName: string, importId: string, now = Date.now(), localExtended=false): ImportedMapData {
+export function parseMapGeoJson(data: unknown, fileName: string, importId: string, now = Date.now(), localExtended=false, unclassifiedAsAreas=false): ImportedMapData {
   const collection = record(data);
   if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features) || collection.features.length === 0 || collection.features.length > MAX_FEATURES) fail('Expected a FeatureCollection with 1–500 features.');
   if ('crs' in collection) fail('Custom CRS is unsupported; use RFC 7946 WGS84 coordinates.');
-  const result: ImportedMapData = {sectors:[],markers:[],skippedDemoPeers:0};
+  const result: ImportedMapData = {sectors:[],areas:[],markers:[],skippedDemoPeers:0};
   let totalVertices = 0;
   for (const [i, raw] of collection.features.entries()) {
     try {
@@ -116,6 +120,14 @@ export function parseMapGeoJson(data: unknown, fileName: string, importId: strin
         const coordinates = normalizeSectorRing(g.coordinates[0]);
         totalVertices += coordinates.length;
         if (totalVertices > MAX_TOTAL_VERTICES) fail('Import exceeds 10,000 sector vertices.');
+        if(localExtended&&(p.kind==='area'||(unclassifiedAsAreas&&p.kind===undefined&&p.status===undefined&&p.assignedTeam===undefined&&p.assigned_team===undefined))){
+          const name=plain(p.name,`Imported area ${i+1}`,'name'),purpose=plain(p.purpose,'','purpose'),notes=plain(p.notes,'','notes');
+          const color=p.color??'#0891b2',fillOpacity=p.fillOpacity??.22,visible=p.visible??true;
+          if(!name.trim()||name.length>256||purpose.length>256||typeof color!=='string'||!/^#[0-9a-fA-F]{6}$/.test(color)||typeof fillOpacity!=='number'||!Number.isFinite(fillOpacity)||fillOpacity<0||fillOpacity>1||typeof visible!=='boolean')fail('Invalid geographical area properties.');
+          result.areas.push({id,name,purpose,notes,coordinates,areaKm2:sectorAreaKm2(coordinates),color,fillOpacity,visible});
+          continue;
+        }
+        if(p.kind==='area')fail('General area import is supported only in the local workspace.');
         if (p.assignedTeam !== undefined && p.assigned_team !== undefined && p.assignedTeam !== p.assigned_team) fail('Conflicting assignedTeam and assigned_team values.');
         result.sectors.push({id,name:plain(p.name !== undefined ? p.name : p.sector_id,`Imported sector ${i+1}`,'name'),status:choice(p.status,['cleared','in_progress','unsearched'],'unsearched','status'),coordinates,areaKm2:sectorAreaKm2(coordinates),assignedTeam:plain(p.assignedTeam !== undefined ? p.assignedTeam : p.assigned_team,'Unassigned','assignedTeam'),priority:choice(p.priority,['HIGH','MEDIUM','LOW'],'MEDIUM','priority'),notes:plain(p.notes,`Imported from ${fileName}`,'notes')});
       } else if (g.type === 'Point') {
@@ -142,6 +154,6 @@ export function parseMapGeoJson(data: unknown, fileName: string, importId: strin
       }
     } catch (error) { fail(`Feature ${i+1}: ${error instanceof Error ? error.message : 'Invalid feature.'}`); }
   }
-  if (!result.sectors.length && !result.markers.length) fail('No importable sectors or markers. Simulated peer points are not restored.');
+  if (!result.sectors.length && !result.markers.length && !result.areas.length) fail('No importable sectors or markers. Simulated peer points are not restored.');
   return result;
 }
