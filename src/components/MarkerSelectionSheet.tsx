@@ -153,16 +153,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
   const [selectedPresets,setSelectedPresets]=useState<string[]>([]);
   const summary=composeNotes(selectedPresets,remarks);
 
-  const quickPresets: Record<MarkerType, string[]> = {
-    HAZARD: ['Road washed out', 'Downed power line', 'Bridge collapsed', 'Unstable mudslide'],
-    VICTIM: ['Stranded civilian', 'Hypothermic hiker', 'Trapped under rubble', 'Medical urgency'],
-    STAGING_AREA: ['Volunteer check-in', 'Equipment collection', 'Meeting area', 'Vehicle access'],
-    MEDICAL: ['Triage Tent', 'Field Hospital', 'Casualty Collection Point', 'Ambulance Staging'],
-    WATER: ['Potable Water Tank', 'Purification Unit', 'Spring Source', 'Distribution Point'],
-    SUPPLY: ['Food supplies', 'Equipment', 'Tools', 'Lighting'],
-    RALLY: ['Meeting point', 'Check-in location', 'Rest area', 'Assembly area'],
-    INFORMATION:['Information board','Access instructions','Local guidance'],TURNAROUND:['Planned turnaround','Previous turnaround'],REFERENCE:['Checkpoint','Reference location'],
-  };
+
 
   const handleConfirm = () => {
     if(summary.length>2000)return;
@@ -272,3 +263,14 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
     </div>
   );
 };
+
+export const quickPresets: Record<MarkerType, string[]> = {
+    HAZARD: ['Road washed out', 'Downed power line', 'Bridge collapsed', 'Unstable mudslide'],
+    VICTIM: ['Stranded civilian', 'Hypothermic hiker', 'Trapped under rubble', 'Medical urgency'],
+    STAGING_AREA: ['Volunteer check-in', 'Equipment collection', 'Meeting area', 'Vehicle access'],
+    MEDICAL: ['Triage Tent', 'Field Hospital', 'Casualty Collection Point', 'Ambulance Staging'],
+    WATER: ['Potable Water Tank', 'Purification Unit', 'Spring Source', 'Distribution Point'],
+    SUPPLY: ['Food supplies', 'Equipment', 'Tools', 'Lighting'],
+    RALLY: ['Meeting point', 'Check-in location', 'Rest area', 'Assembly area'],
+    INFORMATION:['Information board','Access instructions','Local guidance'],TURNAROUND:['Planned turnaround','Previous turnaround'],REFERENCE:['Checkpoint','Reference location'],
+  };
