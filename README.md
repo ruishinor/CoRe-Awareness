@@ -17,7 +17,7 @@ CA-A04 provides a separate disabled-by-default, loopback-only Bun HTTP/SQLite pi
 
 ## Release and limitations
 
-The public URL may lag canonical source. Check the exact deployment revision before asserting which capabilities are live. Online maps request third-party tiles; do not infer offline coverage or rights from browser storage. Offline application/geographical coverage and civilian field workflow improvements are separately tracked in CA-A05 and CA-A06; verify their merged release and acceptance before making capability claims.
+The public URL may lag canonical source. Check the exact deployment revision before asserting which capabilities are live. Online maps request third-party tiles. CA-A05 adds a versioned offline application shell and separately stored, bounded Oslo north road/path/water coverage from OpenStreetMap under ODbL, not offline raster tiles or navigation. Prepare or import a package while connected; coverage, cache availability and device retention are distinct. Only the pinned release artifact is labelled release-verified. Outside coverage is blank; no completeness or guaranteed storage retention. See [offline preparation, rights and limits](docs/CA-A05-offline.md). CA-A06 field workflow improvements remain a separate workstream; verify their merged release before making capability claims.
 
 See [geospatial integrity](docs/CA-A02-map-integrity.md), [local workspace](docs/CA-A03-local-workspace.md) and [release assurance](docs/CA-A07-release-assurance.md). Map attribution is shown in the UI: [OpenStreetMap](https://www.openstreetmap.org/copyright), [tile usage policy](https://operations.osmfoundation.org/policies/tiles/), [OpenTopoMap](https://opentopomap.org/). No bulk download from the public OSM raster service.
 

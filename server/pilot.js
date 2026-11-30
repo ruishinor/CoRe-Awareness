@@ -23,7 +23,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,fetch:async req=>{
   if(req.method!=='GET'&&req.method!=='HEAD')return new Response('Not allowed',{status:405});
   const path=url.pathname==='/'||url.pathname==='/shared'?'index.html':url.pathname.slice(1);
   // Serve only built frontend artifacts. Never arbitrary project files.
-  if(path!=='index.html'&&!path.startsWith('assets/'))return new Response('Not found',{status:404});
+  if(!['index.html','sw.js','manifest.webmanifest','icon.svg'].includes(path)&&!path.startsWith('assets/'))return new Response('Not found',{status:404});
   try{
     const actual=realpathSync(resolve(root,path));
     if(!actual.startsWith(root+sep))return new Response('Not found',{status:404});
