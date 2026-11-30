@@ -78,3 +78,24 @@ test('explicit service identity retains directory attribution without exporting 
  const mismatch={...w,markers:[{...m,observation:{...m.observation,serviceSourceId:'elvia'}}]};
  assert.equal(makePackage(mismatch,select,null,'selection',200).records.markers[0].observation.reference,undefined);
 });
+
+test('attached service snapshots preserve record provenance; redaction excludes report content and private paths',()=>{
+ const directory='https://www.oslo.kommune.no/vann-og-avlop/stengt-vann/';
+ const link={id:'attachment-1',sourceId:'oslo-stengt',recordedAt:200,report:{sourceId:'oslo-stengt',title:'Synthetic private title',summary:'Synthetic private summary',originalUrl:directory+'private-path',status:'reported outage',publicationAt:null,observationAt:null,retrievalAt:null,geometry:null,precision:'not supplied',origin:'user transcription'}};
+ const m={...marker,contactIds:[],serviceAttachments:[link]};
+ const w={...emptyWorkspace(),markers:[m],areas:[{...a,serviceAttachments:[link]}]};
+ const select={...selection,includeView:false,includeNotes:true,includeMetadata:true};
+ const full=makePackage(w,select,null,'selection',300);
+ assert.deepEqual(full.records.markers[0].serviceAttachments,[link]);
+ assert.deepEqual(full.records.areas[0].serviceAttachments,[link]);
+ assert.equal(full.records.markers[0].observation.source,'manual');
+ for(const mode of [{includeNotes:false},{includeMetadata:false}]){
+  const redacted=makePackage(w,{...select,...mode},null,'selection',300);
+  assert.deepEqual(redacted.records.markers[0].serviceAttachments,[{id:'attachment-1',sourceId:'oslo-stengt'}]);
+  assert.ok(!JSON.stringify(redacted).includes('private-path'));assert.ok(!JSON.stringify(redacted).includes('Synthetic private summary'));
+  const imported=applyPackage(emptyWorkspace(),redacted,'add',false,400);
+  assert.deepEqual(imported.markers[0].serviceAttachments,[{id:'attachment-1',sourceId:'oslo-stengt'}]);
+ }
+ const malformed={...w,markers:[{...m,serviceAttachments:[{...link,report:{...link.report,geometry:{type:'Point'}}}]}]};
+ assert.throws(()=>validateWorkspace(malformed));
+});
