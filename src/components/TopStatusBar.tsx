@@ -28,7 +28,8 @@ export function TopStatusBar(p:TopStatusBarProps){
       <summary className="min-h-[44px] flex items-center justify-between gap-2 cursor-pointer text-xs text-zinc-200">
         <span>{labels[p.locationSource]} · {online?'Online':'Offline'}</span><span className="underline shrink-0">Status &amp; tools</span>
       </summary>
-      <div className="absolute top-full inset-x-0 bg-zinc-950 border border-zinc-700 rounded-lg shadow-xl p-3 space-y-3 max-h-[60dvh] overflow-y-auto">
+      <div className="absolute top-full inset-x-0 bg-zinc-950 border border-zinc-700 rounded-lg shadow-xl p-3 space-y-3 max-h-[60dvh] overflow-y-auto"
+        onClick={e=>{const button=(e.target as Element).closest('button');if(button&&!button.disabled){const details=e.currentTarget.closest('details');if(details){details.open=false;details.querySelector('summary')?.focus();}}}}>
         <p>{p.demo?'Fictional exercise · read only':'Local workspace · '+p.workspaceId.slice(0,8)}</p>
         <p className="text-amber-200">{online?'Browser online — sharing unavailable':'Browser offline — check coverage'}</p>
         <p>{labels[p.locationSource]}{!p.demo&&p.observedAt!==null?' · '+Math.max(0,Math.floor((p.now-p.observedAt)/1000))+' s ago':''}{p.accuracyMeters!==null?' · Accuracy ±'+Math.round(p.accuracyMeters)+' m':''}</p>
