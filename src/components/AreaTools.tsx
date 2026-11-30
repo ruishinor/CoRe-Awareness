@@ -14,6 +14,8 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  const [open,setOpen]=useState(false),[draft,setDraft]=useState<AreaDraft|null>(null),[selected,setSelected]=useState<number|null>(null),[error,setError]=useState('');
  const layer=useRef<L.LayerGroup|null>(null),preview=useRef<L.LayerGroup|null>(null);
  const editing=Boolean(draft);
+ const menu=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(!open||editing)return;const dismiss=(e:Event)=>{if(e.target instanceof Node&&!menu.current?.contains(e.target))setOpen(false);};document.addEventListener('pointerdown',dismiss,true);document.addEventListener('focusin',dismiss);return()=>{document.removeEventListener('pointerdown',dismiss,true);document.removeEventListener('focusin',dismiss);};},[open,editing]);
  useEffect(()=>{onEditing(editing);return()=>onEditing(false);},[editing,onEditing]);
  useEffect(()=>{const g=L.layerGroup().addTo(map),p=L.layerGroup().addTo(map);layer.current=g;preview.current=p;return()=>{g.remove();p.remove();layer.current=null;preview.current=null;};},[map]);
  function begin(d:AreaDraft){setDraft({...d,coordinates:d.coordinates.map(p=>[...p] as LatLng)});setSelected(null);setError('');setOpen(true);if(d.coordinates.length)map.fitBounds(L.latLngBounds(d.coordinates),{padding:[60,60],maxZoom:17,animate:false});}
@@ -48,7 +50,7 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  function remove(){if(!draft||selected===null)return;setDraft({...draft,coordinates:draft.coordinates.filter((_,i)=>i!==selected)});setSelected(null);}
  const result=draft?validate(draft):null;
  function save(){if(!draft||!result?.ring||!draft.name.trim())return;try{if(onSave({...draft,name:draft.name.trim(),coordinates:result.ring})){setDraft(null);setSelected(null);setError('');setOpen(false);}}catch(e){setError(e instanceof Error?e.message:'Not saved');}}
- return <>
+ return <div ref={menu} className="contents" onKeyDown={e=>{if(e.key==='Escape'&&open&&!editing){e.stopPropagation();setOpen(false);menu.current?.querySelector('button')?.focus();}}}>
  {!editing&&<button type="button" className={button+' shadow-lg'} onClick={()=>setOpen(v=>!v)} aria-expanded={open}>Areas</button>}
  {open&&!draft&&<div className="absolute right-0 top-full w-[min(300px,80vw)] max-h-[55dvh] overflow-auto bg-zinc-950 border border-zinc-600 rounded-lg p-2 space-y-2 shadow-xl" aria-label="Manage areas">
  <div className="flex items-center justify-between"><strong>Areas and boundaries</strong><button className={button} onClick={()=>setOpen(false)}>Close</button></div>
@@ -78,5 +80,5 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  </div>
  <div className="p-2 border-t border-zinc-700 shrink-0"><button className={button+' bg-sky-800 w-full'} disabled={!result?.ring||!draft.name.trim()} onClick={save}>Save boundary</button></div>
  </div>}
- </>;
+ </div>;
 }
