@@ -16,7 +16,7 @@ import {
   ChatMessage, 
   CalculatedRoute, 
   MapTileMode,
-  MarkerType, MarkerDetails, Contact
+  MarkerType, MarkerDetails, Contact, GeographicArea
 } from './types/cop';
 import { 
   BASE_OPERATIONAL_CENTER, 
@@ -26,10 +26,11 @@ import {
   INITIAL_CHAT 
 } from './data/initialData';
 import { calculateDirectLine, formatCoordinates } from './utils/geoUtils';
-import { isMapLatLng, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition } from './utils/sectorGeoJson';
+import { isMapLatLng, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition, normalizeSectorRing, sectorAreaKm2 } from './utils/sectorGeoJson';
 import { startSosAlarm, stopSosAlarm, playRadioChirp } from './utils/audioAlert';
 import { TopStatusBar } from './components/TopStatusBar';
 import { SharedWorkspace } from './components/SharedWorkspace';
+import type {AreaDraft} from './components/AreaTools';
 import { TacticalMap } from './components/TacticalMap';
 import { MarkerSelectionSheet } from './components/MarkerSelectionSheet';
 import { BroadcastChatSheet } from './components/BroadcastChatSheet';
@@ -272,6 +273,26 @@ function LocalWorkspace() {
       setSelectedSectorId(null);setActiveRoute(null);
     }
   },[demo,commit]);
+  function saveArea(draft:AreaDraft){
+    if(demo)return false;
+    return commit(w=>{
+      const coordinates=normalizeSectorRing(draft.coordinates.map(toGeoPosition)),areaKm2=sectorAreaKm2(coordinates),at=Date.now();
+      if(draft.sector){
+        const before=w.sectors.find(s=>s.id===draft.id);if(!before)throw Error('Sector no longer exists.');
+        const changed=JSON.stringify(before.coordinates)!==JSON.stringify(coordinates);
+        const after={...before,name:draft.name,coordinates,areaKm2,status:changed?'unsearched' as const:before.status,observation:{...before.observation,modifiedAt:at}};
+        return {...w,sectors:w.sectors.map(s=>s.id===draft.id?after:s),changes:[...w.changes,change('sector','edit',before,after,at)]};
+      }
+      const before=w.areas.find(a=>a.id===draft.id);
+      const after:GeographicArea={id:draft.id,name:draft.name,purpose:draft.purpose,notes:draft.notes,coordinates,areaKm2,color:draft.color,fillOpacity:draft.fillOpacity,visible:draft.visible,observation:before?{...before.observation,modifiedAt:at}:observation('manual',at,at)};
+      const displayOnly=before&&JSON.stringify({...before,fillOpacity:0,visible:false,observation:null})===JSON.stringify({...after,fillOpacity:0,visible:false,observation:null});
+      return {...w,areas:before?w.areas.map(a=>a.id===after.id?after:a):[...w.areas,after],changes:displayOnly?w.changes:[...w.changes,change('area',before?'edit':'create',before??null,after,at)]};
+    });
+  }
+  function deleteArea(id:string){
+    if(demo||!window.confirm('Delete this geographical area? Change history retains the deletion.'))return false;
+    return commit(w=>{const before=w.areas.find(a=>a.id===id);if(!before)throw Error('Area no longer exists.');return {...w,areas:w.areas.filter(a=>a.id!==id),changes:[...w.changes,change('area','delete',before,null)]};});
+  }
   const handleImportCustomGeoJson=useCallback((fileName:string,data:unknown)=>{
     if(demo)throw new Error('Switch to the local workspace first.');
     const input=data as {metadata?:{demonstration?:boolean};features?:{properties?:{timestamp?:number}}[]};
@@ -328,6 +349,9 @@ function LocalWorkspace() {
           peers={peers}
           markers={markers}
           sectors={sectors}
+          areas={demo?undefined:workspace.areas}
+          onSaveArea={saveArea}
+          onDeleteArea={deleteArea}
           activeRoute={activeRoute}
           tileMode={tileMode}
           localMap={offline.localMap}
