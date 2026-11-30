@@ -48,7 +48,6 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   sharedMode=false,
   showTiles=true,
   readOnly=false,
-  allowDelete=true,
   sharedLocations,
   onManualPosition,
   peers,
@@ -158,6 +157,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   // Handle Center Map on User trigger
   useEffect(() => {
     if (!mapInstanceRef.current || !centerTrigger || userLocation.source==='unavailable') return;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){mapInstanceRef.current.setView([userLocation.lat,userLocation.lng],15,{animate:false});return;}
     mapInstanceRef.current.flyTo([userLocation.lat, userLocation.lng], 15, {
       duration: 0.75,
       easeLinearity: 0.25,
@@ -286,7 +286,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       try {
         const bounds = routeLine.getBounds();
         if (bounds.isValid()) {
-          mapInstanceRef.current.fitBounds(bounds, { padding: [60, 60], maxZoom: 16 });
+          mapInstanceRef.current.fitBounds(bounds, { padding: [60, 60], maxZoom: 16, animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches });
         }
       } catch (err) {
         // Ignored if map container not yet measured
@@ -341,7 +341,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     });
     for (const loc of sharedLocations??[]) {
       const dot=L.circleMarker([loc.lat,loc.lng],{radius:7,color:'#fff',weight:2,fillColor:'#0ea5e9',fillOpacity:1});
-      const label=document.createElement('span'); label.textContent=loc.name+' · shared position';
+      const label=document.createElement('span');label.textContent=loc.name+' · shared position';
       dot.bindTooltip(label,{direction:'top'});
       const info=document.createElement('div');info.textContent=loc.name+' · observed '+new Date(loc.observedAt).toISOString()+' · received '+new Date(loc.receivedAt).toISOString()+' · accuracy ±'+Math.round(loc.accuracy)+' m';
       dot.bindPopup(info);group.addLayer(dot);
@@ -356,16 +356,16 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
     markers.forEach((marker) => {
       const config = getMarkerConfig(marker.type);
-      const isCritical = marker.type === 'HAZARD' || marker.type === 'VICTIM';
+      const isCritical = !marker.resolvedAt && (marker.type === 'HAZARD' || marker.type === 'VICTIM');
 
       const markerHtml = `
         <div class="relative flex flex-col items-center cursor-pointer group">
           ${isCritical ? `<span class="absolute w-8 h-8 rounded-full ${config.glowColor} animate-ping"></span>` : ''}
-          <div class="w-8 h-8 rounded-lg ${config.bgColor} border-2 ${config.borderColor} shadow-lg flex items-center justify-center text-white text-base">
+          <div class="w-11 h-11 rounded-lg ${config.bgColor} border-2 ${config.borderColor} shadow-lg flex items-center justify-center text-white text-base">
             ${config.icon}
           </div>
           <div class="mt-0.5 bg-zinc-950/90 border border-zinc-800 text-zinc-200 px-1.5 py-0.2 rounded text-[9px] font-semibold tracking-wider whitespace-nowrap">
-            ${config.label}
+            ${config.label}${marker.resolvedAt?' · RESOLVED':''}
           </div>
         </div>
       `;
@@ -373,66 +373,20 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       const icon = L.divIcon({
         html: markerHtml,
         className: 'cop-marker',
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
       });
 
       const m = L.marker([marker.latitude, marker.longitude], { icon });
 
-      const popupContent = document.createElement('div');
-      popupContent.className = 'tactical-info-window font-sans text-xs';
-      popupContent.innerHTML = `
-        <div class="p-3 bg-zinc-900 border border-zinc-700 rounded-xl shadow-xl min-w-[210px] text-zinc-100">
-          <div class="flex items-center justify-between gap-2 border-b border-zinc-800 pb-1.5">
-            <span class="font-bold text-sm flex items-center gap-1.5" style="color: ${config.hexColor}">
-              <span>${config.icon}</span> ${config.label}
-            </span>
-            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">${escapeHtml(marker.createdBy)}</span>
-          </div>
-
-          <p class="mt-2 text-zinc-300 text-xs leading-relaxed">${escapeHtml(marker.remarks || 'No remarks recorded.') }</p>
-
-          <div class="mt-2 text-[10px] font-mono text-zinc-400 space-y-0.5 bg-zinc-950/60 p-1.5 rounded">
-            <div>${formatCoordinates(marker.latitude, marker.longitude)}</div><div>${marker.observation?escapeHtml(marker.observation.source+' · '+(marker.observation.observedAt===null?'observation time unknown':new Date(marker.observation.observedAt).toISOString())+' · unverified'):'Simulated example'}</div>
-
-          </div>
-
-          <div class="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-zinc-800">
-            <button data-action="measure" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-medium py-1.5 px-2 rounded text-[11px] transition-colors flex items-center justify-center gap-1">
-              ${sharedMode?'View details':'Measure direct line'}
-            </button>
-            <button ${demo||readOnly||!allowDelete?'disabled':''} data-action="delete" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 py-1.5 px-2 rounded text-[11px] transition-colors">
-              ✕
-            </button>
-          </div>
-        </div>
-      `;
-
-      m.bindPopup(popupContent, {
-        className: 'tactical-bubble-popup',
-        maxWidth: 280,
+      m.on('click', () => onSelectMarker(marker));
+      m.on('add', () => {
+        const element=m.getElement();
+        element?.setAttribute('aria-label',config.label+(marker.resolvedAt?' — resolved locally':'')+': '+(marker.remarks||'No notes'));
       });
-
-      m.on('popupopen', () => {
-        const routeBtn = popupContent.querySelector<HTMLButtonElement>('[data-action="measure"]');
-        const delBtn = popupContent.querySelector<HTMLButtonElement>('[data-action="delete"]');
-        if (routeBtn) {
-          routeBtn.onclick = () => {
-            if (sharedMode) onSelectMarker(marker); else onRouteToMarker(marker);
-            m.closePopup();
-          };
-        }
-        if (delBtn) {
-          delBtn.onclick = () => {
-            onDeleteMarker(marker.id);
-            m.closePopup();
-          };
-        }
-      });
-
       group.addLayer(m);
     });
-  }, [markers, onDeleteMarker, onRouteToMarker,onSelectMarker,demo,sharedMode,readOnly,allowDelete]);
+  }, [markers, onSelectMarker]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
@@ -452,7 +406,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       <div className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
         {!demo && !readOnly && !placementMode && <>
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg flex items-center gap-2" onClick={() => {setPlacementError(null);setPlacementMode('marker');}}><MapPin size={16}/> Add marker</button>
-          {!sharedMode && <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>}
+          {!sharedMode&&<button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>}
         </>}
         {!demo && !readOnly && placementMode && <>
           <span className="bg-zinc-950 text-white text-xs p-2 rounded">Move the map to position the pin.</span>
@@ -491,8 +445,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           Map: north-up · 0°
         </span>
         <span className="text-[10px] text-zinc-400 bg-zinc-950/80 px-1.5 rounded">Device heading unavailable</span>
-        <span role="status" className="text-[10px] max-w-[135px] text-amber-200 bg-zinc-950/90 px-1.5 py-1 rounded">{coverage}</span>
-        {localMap&&offlinePackage&&<button className="pointer-events-auto bg-zinc-900 border border-zinc-700 rounded p-2 text-xs" onClick={()=>{const [w,s,e,n]=PILOT.bounds;mapInstanceRef.current?.fitBounds([[s,w],[n,e]],{padding:[30,30]});}}>Show pilot</button>}
+        <span role="status" className="text-xs max-w-[135px] text-amber-200 bg-zinc-950/90 px-1.5 py-1 rounded">{coverage}</span>
+        {localMap&&offlinePackage&&<button className="pointer-events-auto bg-zinc-900 border border-zinc-700 rounded p-2 min-h-[44px] text-xs" onClick={()=>{const [w,s,e,n]=PILOT.bounds;mapInstanceRef.current?.fitBounds([[s,w],[n,e]],{padding:[30,30],animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches});}}>Show pilot</button>}
       </div>
     </div>
   );
@@ -532,7 +486,7 @@ function getMarkerConfig(type: string) {
     case 'VICTIM':
       return {
         icon: '👤',
-        label: 'VICTIM',
+        label: 'NEEDS HELP',
         bgColor: 'bg-red-600',
         borderColor: 'border-red-300',
         glowColor: 'bg-red-600/60',
@@ -541,7 +495,7 @@ function getMarkerConfig(type: string) {
     case 'STAGING_AREA':
       return {
         icon: '🚩',
-        label: 'STAGING',
+        label: 'ASSEMBLY',
         bgColor: 'bg-blue-600',
         borderColor: 'border-blue-400',
         glowColor: 'bg-blue-600/40',
@@ -550,7 +504,7 @@ function getMarkerConfig(type: string) {
     case 'MEDICAL':
       return {
         icon: '✚',
-        label: 'MEDICAL',
+        label: 'FIRST AID',
         bgColor: 'bg-emerald-600',
         borderColor: 'border-emerald-400',
         glowColor: 'bg-emerald-600/40',
@@ -568,7 +522,7 @@ function getMarkerConfig(type: string) {
     case 'SUPPLY':
       return {
         icon: '📦',
-        label: 'SUPPLY',
+        label: 'SUPPLIES',
         bgColor: 'bg-orange-600',
         borderColor: 'border-orange-400',
         glowColor: 'bg-orange-600/40',
@@ -577,7 +531,7 @@ function getMarkerConfig(type: string) {
     case 'RALLY':
       return {
         icon: '📍',
-        label: 'RALLY',
+        label: 'MEETING POINT',
         bgColor: 'bg-purple-600',
         borderColor: 'border-purple-400',
         glowColor: 'bg-purple-600/40',

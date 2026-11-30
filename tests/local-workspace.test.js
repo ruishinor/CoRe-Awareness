@@ -1,6 +1,6 @@
 import {test} from 'bun:test';
 import assert from 'node:assert/strict';
-import {emptyWorkspace, observation, change, readWorkspace, writeWorkspace, deleteWorkspace, validateWorkspace, locationStatus, unavailable, STORAGE_KEY} from '../src/domain/workspace';
+import {emptyWorkspace, observation, change, readWorkspace, writeWorkspace, deleteWorkspace, validateWorkspace, restoreWorkspaceSnapshot, locationStatus, unavailable, STORAGE_KEY} from '../src/domain/workspace';
 import {parseMapGeoJson} from '../src/utils/sectorGeoJson';
 class Store {
   raw=null;
@@ -29,7 +29,7 @@ test('initializes empty; restores objects, stable IDs, messages, provenance and 
 });
 test('invalid data, future schema, demo, duplicate IDs and corrupt storage rejected without overwrite',()=>{
   const w=emptyWorkspace();
-  for(const x of [{...w,schemaVersion:2},{...w,kind:'demo'},{...w,markers:[marker,marker]},{...w,markers:[{...marker,latitude:999}]},{...w,sectors:[{...sector,status:'complete'}]},{...w,markers:[{...marker,observation:undefined}]}])assert.throws(()=>validateWorkspace(x));
+  for(const x of [{...w,schemaVersion:3},{...w,kind:'demo'},{...w,markers:[marker,marker]},{...w,markers:[{...marker,latitude:999}]},{...w,sectors:[{...sector,status:'complete'}]},{...w,markers:[{...marker,observation:undefined}]}])assert.throws(()=>validateWorkspace(x));
   const storage=new Store();storage.raw='{broken';assert.throws(()=>readWorkspace(storage));assert.equal(storage.raw,'{broken');
 });
 test('failed writes and deletes retain original; stale writer is rejected',()=>{
@@ -52,4 +52,23 @@ test('explicit unknown, manual, demo and stale telemetry states',()=>{
   assert.equal(locationStatus(p,60099),'device');assert.equal(locationStatus(p,60100),'stale');
   assert.equal(locationStatus({...p,source:'manual'},60100),'manual');
   assert.equal(locationStatus({...p,source:'demo'},60100),'simulated');
+});
+
+test('v1 snapshots migrate without rewriting storage; v2 preserves audit and resolution; handover restores explicitly',()=>{
+  const w=emptyWorkspace(),storage=new Store();
+  const legacy={...w,schemaVersion:1,markers:[marker],changes:[change('marker','create',null,marker,100)]};
+  storage.raw=JSON.stringify(legacy);const original=storage.raw;
+  const migrated=readWorkspace(storage).workspace;
+  assert.equal(migrated.schemaVersion,2);assert.equal(storage.raw,original);
+  assert.deepEqual(migrated.markers,legacy.markers);assert.deepEqual(migrated.changes,legacy.changes);
+  const edited={...marker,resolvedAt:200,observation:{...marker.observation,modifiedAt:200}};
+  const next={...migrated,markers:[edited],changes:[...migrated.changes,change('marker','edit',marker,edited,200),change('marker','delete',edited,null,300),change('marker','restore',null,edited,400)]};
+  const saved=writeWorkspace(storage,original,next);
+  assert.equal(JSON.parse(saved).schemaVersion,2);
+  assert.deepEqual(readWorkspace(storage).workspace,next);
+  const envelope={kind:'local-handover',exportedAt:new Date(400).toISOString(),shared:false,acknowledged:false,workspace:next};
+  assert.deepEqual(restoreWorkspaceSnapshot(envelope),next);
+  assert.throws(()=>restoreWorkspaceSnapshot({...envelope,shared:true}));
+  assert.throws(()=>restoreWorkspaceSnapshot({...envelope,workspace:{...next,kind:'shared'}}));
+  assert.throws(()=>validateWorkspace({...next,markers:[{...edited,resolvedAt:'invalid'}]}));
 });

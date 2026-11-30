@@ -27,18 +27,18 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' });
   }, [messages]);
 
   const PRE_CANNED_MESSAGES = [
-    { text: 'Need Medevac', isEmergency: true },
-    { text: 'Found Victim', isEmergency: true },
-    { text: 'Arrived at WP', isEmergency: false },
+    { text: 'Medical assistance needed', isEmergency: true },
+    { text: 'Person needs help', isEmergency: true },
+    { text: 'Arrived at location', isEmergency: false },
     { text: 'Need Water/Food', isEmergency: false },
-    { text: 'Returning to Base (RTB)', isEmergency: false },
-    { text: 'Area Clear', isEmergency: false },
+    { text: 'Returning to meeting point', isEmergency: false },
+    { text: 'Area checked', isEmergency: false },
     { text: 'Bridge Submerged', isEmergency: true },
-    { text: 'Radio Check Good', isEmergency: false },
+    { text: 'Communications check', isEmergency: false },
   ];
 
   const handleSendCustom = (e: React.FormEvent) => {
@@ -80,7 +80,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
             </div>
           </div>
           <button 
-            onClick={onClose}
+            onClick={onClose} aria-label="Close local message log"
             className="w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 transition-colors"
           >
             <X className="w-4 h-4" />
@@ -143,7 +143,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
               <button
                 key={idx}
                 type="button"
-                disabled={demo} onClick={() => onSendMessage(canned.text, canned.isEmergency)}
+                disabled={demo} onClick={() => {if(!canned.isEmergency||window.confirm('Save this priority note locally? No one will be notified.'))onSendMessage(canned.text, canned.isEmergency);}}
                 className={`min-h-[48px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border flex items-center gap-1.5 shadow-sm active:scale-95 ${
                   canned.isEmergency
                     ? 'bg-red-950 hover:bg-red-900 border-red-700 text-red-200'
@@ -159,7 +159,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
           {/* Custom Message Input Bar */}
           <form onSubmit={handleSendCustom} className="mt-2.5 flex items-center gap-2">
             <input
-              type="text"
+              type="text" aria-label="Local message"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               disabled={demo} placeholder="Write a local entry..."
@@ -169,7 +169,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
               type="submit"
               disabled={!inputText.trim()}
               className="min-h-[48px] min-w-[48px] bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-xl flex items-center justify-center transition-colors shadow-md"
-              title="Add local entry"
+              title="Add local entry" aria-label="Add local entry"
             >
               <Send className="w-5 h-5" />
             </button>

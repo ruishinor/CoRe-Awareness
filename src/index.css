@@ -87,3 +87,14 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #3f3f46;
 }
+
+/* Native modal top layer and field interaction. */
+.field-modal { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
+.field-modal::backdrop { background: transparent; }
+:where(button,a,input,select,textarea,summary):focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }
+.field-modal button { min-height: 44px; }
+.field-modal [class*="max-w-"] { overflow-wrap: anywhere; }
+.leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

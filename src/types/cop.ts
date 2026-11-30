@@ -25,6 +25,7 @@ export interface MapMarker {
   createdBy: string;
   timestamp: number;
   remarks: string;
+  resolvedAt?: number;
   elevationMeters?: number;
   priority?: 'CRITICAL' | 'HIGH' | 'ROUTINE';
 }

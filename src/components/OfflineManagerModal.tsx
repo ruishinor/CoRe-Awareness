@@ -19,7 +19,7 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
   async function importFile(e:React.ChangeEvent<HTMLInputElement>,backup:boolean) {
     const file=e.target.files?.[0];e.target.value='';
     if(!file)return;
-    if(file.size>MAX_BACKUP_BYTES){setStatus('File exceeds 5 MB.');return;}
+    if(file.size>MAX_BACKUP_BYTES+(backup?1024:0)){setStatus('File exceeds the supported backup size.');return;}
     try{
       const data:unknown=JSON.parse(await file.text());
       if(backup){onRestoreWorkspace(data);setStatus('Workspace restored.');}
@@ -31,14 +31,14 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
     const url=URL.createObjectURL(new Blob([recoveryRaw],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='Core-Awareness-recovery.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <section role="dialog" aria-label="Workspace and map files" className="w-full max-w-lg max-h-[85vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-5 space-y-4">
+    <section aria-label="Workspace and map files" className="w-full max-w-lg max-h-[85vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-5 space-y-4">
       <h2 className="font-bold text-lg">Workspace and map files</h2>
       <p className="text-sm text-amber-300">Single browser/device only. No transmission or encryption at rest. Export a backup before clearing browser data.</p>
       <OfflineCoveragePanel offline={offline}/>
       {demo?<p className="text-sm">Fictional demo is read only. Switch to local workspace to edit or restore.</p>:<>
         <label className="block text-sm">Import GeoJSON map features (adds new objects)<input className="block mt-2 w-full text-xs" type="file" accept=".geojson,.json" onChange={e=>void importFile(e,false)}/></label>
-        <p className="text-xs text-zinc-400">Simple polygons and classified points. Map interchange assigns new IDs and is not a complete workspace backup.</p>
-        <label className="block text-sm">Restore complete workspace JSON (replaces local data)<input className="block mt-2 w-full text-xs" type="file" accept=".json" onChange={e=>void importFile(e,true)}/></label>
+        <p className="text-xs text-zinc-400">Simple polygons and classified points. Map interchange assigns new IDs and is not a complete workspace backup. Restore accepts older local backups and local handovers; it does not join a shared session.</p>
+        <label className="block text-sm">Restore workspace or local handover JSON (replaces local data)<input className="block mt-2 w-full text-xs" type="file" accept=".json" onChange={e=>void importFile(e,true)}/></label>
         <button className="bg-emerald-700 rounded p-2 text-sm" onClick={onExportWorkspace}>Export complete workspace JSON</button>
         {recoveryRaw!==null&&<button className="bg-amber-800 rounded p-2 text-sm" onClick={exportRecovery}>Export unreadable original storage</button>}
         <div className="flex flex-wrap gap-2"><button className="bg-zinc-800 rounded p-2 text-sm" onClick={onReset}>Reset to empty workspace</button><button className="bg-red-950 rounded p-2 text-sm" onClick={onDelete}>Delete saved workspace</button></div>
