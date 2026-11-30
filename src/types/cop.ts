@@ -1,3 +1,12 @@
+export interface ObservationMeta {
+  creator: string;
+  source: 'manual' | 'import' | 'local';
+  observedAt: number | null;
+  modifiedAt: number;
+  uncertainty: 'unverified';
+  reference?: string;
+}
+
 export type MarkerType = 
   | 'HAZARD'
   | 'VICTIM'
@@ -8,6 +17,7 @@ export type MarkerType =
   | 'RALLY';
 
 export interface MapMarker {
+  observation?: ObservationMeta;
   id: string;
   type: MarkerType;
   latitude: Double;
@@ -37,6 +47,7 @@ export interface PeerLocation {
 }
 
 export interface ChatMessage {
+  observation?: ObservationMeta;
   id: string;
   senderUid: string;
   callsign: string;
@@ -46,6 +57,7 @@ export interface ChatMessage {
 }
 
 export interface OperationalSector {
+  observation?: ObservationMeta;
   id: string;
   name: string;
   status: 'cleared' | 'in_progress' | 'unsearched';
@@ -68,7 +80,7 @@ export interface CalculatedRoute {
   points: [number, number][]; // [lat, lng]
   distanceMeters: number;
   bearingDeg: number | null;
-  origin: 'demo' | 'device';
+  origin: 'demo' | 'device' | 'manual';
 }
 
 export type MapTileMode = 'dark' | 'topo' | 'osm' | 'offline_cached';
