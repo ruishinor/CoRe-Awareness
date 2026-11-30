@@ -84,3 +84,7 @@ PRs #14, #15 and #16 merged in sequence at `3663656f9b59ad704458eea6846387508aeb
 - CA-A08.4: portable workspace candidate, schema v5; acceptance and production correspondence must be recorded against the final merged revision. See [CA-A08 workflows](CA-A08-field-workspace.md).
 
 The earlier production and schema-v2 statements above describe historical release snapshots, not the latest canonical state. Preserve raw data and repair forward using a schema-compatible build. Continuous online typeahead remains gated; physical and human exercise acceptance remains open.
+
+
+## CA-A09 initial slice (candidate)
+See [CA-A09 services](CA-A09-services.md). Link-only pilot and deliberate approximate information-marker incorporation; no live outage acquisition. Acceptance and production correspondence pending.
