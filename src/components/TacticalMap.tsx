@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { 
   MapMarker, 
@@ -8,6 +8,7 @@ import {
   MapTileMode 
 } from '../types/cop';
 import { formatCoordinates, escapeHtml } from '../utils/geoUtils';
+import { isMapLatLng } from '../utils/sectorGeoJson';
 
 interface TacticalMapProps {
   userLocation: { lat: number; lng: number; altitude: number | null; accuracy: number | null; source: 'demo' | 'device' };
@@ -16,11 +17,9 @@ interface TacticalMapProps {
   sectors: OperationalSector[];
   activeRoute: CalculatedRoute | null;
   tileMode: MapTileMode;
-  isCompassMode: boolean;
-  compassHeading: number | null;
   isSosActive: boolean;
   centerTrigger?: number;
-  onMapClickOrLongPress: (lat: number, lng: number) => void;
+  onMapCenterPlacement: (lat: number, lng: number) => void;
   onSelectMarker: (marker: MapMarker) => void;
   onSelectSector: (sector: OperationalSector) => void;
   onDeleteMarker: (id: string) => void;
@@ -34,16 +33,15 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   sectors,
   activeRoute,
   tileMode,
-  isCompassMode,
-  compassHeading,
   isSosActive,
   centerTrigger,
-  onMapClickOrLongPress,
+  onMapCenterPlacement,
   onSelectMarker,
   onSelectSector,
   onDeleteMarker,
   onRouteToMarker,
 }) => {
+  const [placementError, setPlacementError] = useState<string | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
@@ -89,50 +87,19 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
     mapInstanceRef.current = map;
 
-    // Handle map click / long-press simulation
-    let pressTimer: number | null = null;
-    let isLongPress = false;
-
-    map.on('mousedown', (e: L.LeafletMouseEvent) => {
-      isLongPress = false;
-      pressTimer = window.setTimeout(() => {
-        isLongPress = true;
-        onMapClickOrLongPress(e.latlng.lat, e.latlng.lng);
-      }, 500);
+    // No map pointer, touch, long-press or contextmenu handlers create markers.
+    // Keep Leaflet's viewport and projected center synchronized with layout changes.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      map.invalidateSize({ pan: false });
     });
-
-    map.on('touchstart', (e: L.LeafletEvent) => {
-      isLongPress = false;
-      const mouseEvt = e as unknown as L.LeafletMouseEvent;
-      if (mouseEvt.latlng) {
-        pressTimer = window.setTimeout(() => {
-          isLongPress = true;
-          onMapClickOrLongPress(mouseEvt.latlng.lat, mouseEvt.latlng.lng);
-        }, 500);
-      }
-    });
-
-    map.on('mouseup', () => {
-      if (pressTimer) {
-        clearTimeout(pressTimer);
-        pressTimer = null;
-      }
-    });
-
-    map.on('touchend', () => {
-      if (pressTimer) {
-        clearTimeout(pressTimer);
-        pressTimer = null;
-      }
-    });
-
-    map.on('contextmenu', (e: L.LeafletMouseEvent) => {
-      onMapClickOrLongPress(e.latlng.lat, e.latlng.lng);
-    });
+    observer?.observe(mapContainerRef.current);
 
     return () => {
+      observer?.disconnect();
       map.remove();
       mapInstanceRef.current = null;
+      userMarkerRef.current = null;
+      accuracyCircleRef.current = null;
     };
   }, []);
 
@@ -194,7 +161,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       <div class="relative flex items-center justify-center">
         ${isSosActive ? '<span class="absolute w-12 h-12 rounded-full bg-red-600/50 animate-ping"></span>' : '<span class="absolute w-8 h-8 rounded-full bg-sky-500/30 animate-pulse"></span>'}
         <div class="w-8 h-8 rounded-full ${isSosActive ? 'bg-red-600 border-2 border-white' : 'bg-sky-500 border-2 border-white'} shadow-lg flex items-center justify-center text-white font-bold text-[10px]">
-          ▲
+          ●
         </div>
         <div class="absolute -bottom-5 whitespace-nowrap bg-zinc-950/90 border border-zinc-700 text-zinc-100 px-1.5 py-0.5 rounded text-[10px] font-mono shadow-sm">
           ${userLocation.source === 'demo' ? 'DEMO ORIGIN — no fix' : 'DEVICE FIX (local)'}
@@ -424,20 +391,37 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       <div 
         ref={mapContainerRef} 
         className="w-full h-full bg-zinc-950" 
-        style={{
-          transform: 'none',
-          transition: isCompassMode ? 'transform 0.15s ease-out' : 'none',
-        }}
+        style={{ transform: 'none' }}
       />
 
       {/* Crosshair indicator */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-10 opacity-30">
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-[650] opacity-60">
         <div className="w-8 h-8 border border-zinc-400/50 rounded-full flex items-center justify-center">
           <div className="w-1.5 h-1.5 bg-zinc-300 rounded-full" />
         </div>
       </div>
 
-      {/* Compass Rose Indicator */}
+      {/* Explicit crosshair placement; this is a sibling of the Leaflet container. */}
+      <div className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
+        <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg"
+          onClick={() => {
+            const map = mapInstanceRef.current;
+            if (!map) return;
+            map.stop();
+            const center = map.wrapLatLng(map.getCenter());
+            if (!isMapLatLng(center.lat, center.lng)) {
+              setPlacementError('Move the crosshair within the supported map latitude range.');
+              return;
+            }
+            setPlacementError(null);
+            onMapCenterPlacement(center.lat, center.lng);
+          }}>
+          Place at crosshair
+        </button>
+        {placementError && <span role="status" className="bg-zinc-950 text-amber-300 text-xs p-2 rounded">{placementError}</span>}
+      </div>
+
+      {/* Fixed north-up orientation. No inferred or simulated device heading. */}
       <div className="absolute top-3 left-3 z-[1000] pointer-events-none flex flex-col items-center">
         <div 
           className="w-11 h-11 rounded-full bg-zinc-950/85 backdrop-blur border border-zinc-700 shadow-lg flex items-center justify-center transition-transform"
@@ -449,8 +433,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           </div>
         </div>
         <span className="mt-1 text-[10px] font-mono text-zinc-400 bg-zinc-950/80 px-1.5 py-0.5 rounded border border-zinc-800">
-          North-up · heading unknown
+          Map: north-up · 0°
         </span>
+        <span className="text-[10px] text-zinc-400 bg-zinc-950/80 px-1.5 rounded">Device heading unavailable</span>
       </div>
     </div>
   );

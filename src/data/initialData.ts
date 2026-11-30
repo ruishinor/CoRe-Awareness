@@ -1,4 +1,5 @@
 import { MapMarker, PeerLocation, ChatMessage, OperationalSector } from '../types/cop';
+import { normalizeSectorRing, sectorAreaKm2, toGeoPosition } from '../utils/sectorGeoJson';
 
 // Center reference: Operational Disaster Relief Area (Nordmarka SAR Sector)
 export const BASE_OPERATIONAL_CENTER: [number, number] = [59.9485, 10.7420];
@@ -125,7 +126,7 @@ export const INITIAL_MARKERS: MapMarker[] = [
   },
 ];
 
-export const INITIAL_SECTORS: OperationalSector[] = [
+const SECTOR_FIXTURES: OperationalSector[] = [
   {
     id: 'sec-alpha',
     name: 'Sector Alpha - Lowland River Basin',
@@ -136,7 +137,7 @@ export const INITIAL_SECTORS: OperationalSector[] = [
       [59.9500, 10.7370],
       [59.9410, 10.7370],
     ],
-    areaKm2: 1.4,
+    areaKm2: null,
     assignedTeam: 'BRAVO-2 & ECHO-1',
     priority: 'MEDIUM',
     notes: 'Primary sweep complete at 06:30Z. No casualties located.',
@@ -151,7 +152,7 @@ export const INITIAL_SECTORS: OperationalSector[] = [
       [59.9620, 10.7480],
       [59.9500, 10.7480],
     ],
-    areaKm2: 2.2,
+    areaKm2: null,
     assignedTeam: 'ALPHA-1 (Lead) & DELTA-3 (Air)',
     priority: 'HIGH',
     notes: 'Active search for stranded hikers. Steep rocky slopes, high wind.',
@@ -166,12 +167,17 @@ export const INITIAL_SECTORS: OperationalSector[] = [
       [59.9580, 10.7620],
       [59.9430, 10.7620],
     ],
-    areaKm2: 1.8,
+    areaKm2: null,
     assignedTeam: 'Unassigned (Reserve Team 2)',
     priority: 'LOW',
     notes: 'Secondary sector pending clearing of Sector Bravo.',
   },
 ];
+
+export const INITIAL_SECTORS: OperationalSector[] = SECTOR_FIXTURES.map(sector => {
+  const coordinates = normalizeSectorRing(sector.coordinates.map(toGeoPosition));
+  return { ...sector, coordinates, areaKm2: sectorAreaKm2(coordinates) };
+});
 
 export const INITIAL_CHAT: ChatMessage[] = [
   {

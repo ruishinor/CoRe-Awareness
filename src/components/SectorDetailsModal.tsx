@@ -78,10 +78,12 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
           </div>
 
           <div className="flex items-center justify-between text-xs border-t border-zinc-800/80 pt-2">
-            <span className="text-zinc-400">Search Grid Area</span>
-            <span className="font-mono text-zinc-200 font-semibold">{sector.areaKm2 === null ? 'Unknown' : sector.areaKm2 + ' km²'}</span>
+            <span className="text-zinc-400">Estimated horizontal area</span>
+            <span className="font-mono text-zinc-200 font-semibold">{sector.areaKm2 === null ? 'Unknown' : (sector.areaKm2 < 0.001 ? `${Math.round(sector.areaKm2 * 1e6)} m²` : `${sector.areaKm2.toFixed(3)} km²`)}</span>
           </div>
         </div>
+
+        <p className="mt-1 text-[10px] text-zinc-500">Spherical estimate from boundary coordinates; not terrain surface area.</p>
 
         {/* Operational Notes */}
         <div className="mt-3 bg-zinc-950 p-3 rounded-xl border border-zinc-800">
@@ -92,7 +94,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
         {/* Status Update Quick Toggles */}
         <div className="mt-4">
           <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider block mb-2">
-            Update Sector Status (Syncs via MQTT)
+            Update sector status (local demonstration only)
           </label>
           <div className="grid grid-cols-3 gap-2">
             <button
@@ -127,6 +129,8 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
             </button>
           </div>
         </div>
+
+        <p className="mt-3 text-[10px] text-zinc-500">Vertex average may fall outside a concave sector; this is not a navigation target.</p>
 
         {/* Navigation Action */}
         <div className="mt-5 pt-3 border-t border-zinc-800 flex items-center gap-2">
