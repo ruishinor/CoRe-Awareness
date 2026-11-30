@@ -19,6 +19,7 @@ interface TacticalMapProps {
   locationStatus: ReturnType<typeof locationStatus>;
   demo: boolean;
   sharedMode?: boolean;
+  showTiles?: boolean;
   readOnly?: boolean;
   allowDelete?: boolean;
   sharedLocations?: {actor:string;name:string;lat:number;lng:number;accuracy:number;observedAt:number;receivedAt:number}[];
@@ -42,6 +43,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   locationStatus: status,
   demo,
   sharedMode=false,
+  showTiles=true,
   readOnly=false,
   allowDelete=true,
   sharedLocations,
@@ -89,15 +91,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     // Custom tactical dark zoom control on bottom left
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
-    // Initial tile layer
-    const tileUrl = getTileUrl(tileMode);
-    const tileLayer = L.tileLayer(tileUrl, {
-      maxZoom: 19,
-      attribution: getAttribution(tileMode),
-      className: tileMode === 'dark' ? 'tactical-dark-tiles' : '',
-    }).addTo(map);
-
-    tileLayerRef.current = tileLayer;
+    // The tile effect below handles opt-in shared-mode basemaps.
 
     // Create separate layer groups in correct z-stack order
     sectorsGroupRef.current = L.layerGroup().addTo(map);
@@ -125,8 +119,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
   // Update Tile Layer when tileMode changes
   useEffect(() => {
-    if (!mapInstanceRef.current || !tileLayerRef.current) return;
-    mapInstanceRef.current.removeLayer(tileLayerRef.current);
+    if (!mapInstanceRef.current) return;
+    if(tileLayerRef.current) mapInstanceRef.current.removeLayer(tileLayerRef.current);
+    tileLayerRef.current=null;
+    if(!showTiles)return;
 
     const newUrl = getTileUrl(tileMode);
     const newLayer = L.tileLayer(newUrl, {
@@ -136,7 +132,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     }).addTo(mapInstanceRef.current);
 
     tileLayerRef.current = newLayer;
-  }, [tileMode]);
+  }, [tileMode,showTiles]);
 
   // Handle Center Map on User trigger
   useEffect(() => {
@@ -437,7 +433,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg flex items-center gap-2" onClick={() => {setPlacementError(null);setPlacementMode('marker');}}><MapPin size={16}/> Add marker</button>
           {!sharedMode && <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>}
         </>}
-        {!demo && placementMode && <>
+        {!demo && !readOnly && placementMode && <>
           <span className="bg-zinc-950 text-white text-xs p-2 rounded">Move the map to position the pin.</span>
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg" onClick={() => {
             const map = mapInstanceRef.current;
@@ -557,7 +553,7 @@ function getMarkerConfig(type: string) {
       };
     case 'RALLY':
       return {
-        icon: '🎯',
+        icon: '📍',
         label: 'RALLY',
         bgColor: 'bg-purple-600',
         borderColor: 'border-purple-400',
