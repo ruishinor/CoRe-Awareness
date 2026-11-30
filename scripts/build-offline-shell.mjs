@@ -8,15 +8,15 @@ async function walk(dir) {
 }
 const paths=(await walk(root)).filter(p=>!p.endsWith('/sw.js')&&!p.endsWith('.map')).sort();
 const hash=createHash('sha256');
-const assets=[];
+const assets=[],digests={};
 for(const p of paths){
   const url='/'+path.relative(root,p).split(path.sep).join('/');
   const bytes=await readFile(p);
   hash.update(url).update(bytes);
-  assets.push(url);
+  assets.push(url);digests[url]=createHash('sha256').update(bytes).digest('hex');
 }
 if(!assets.includes('/index.html'))throw Error('Missing built application shell');
-const version=hash.digest('hex').slice(0,24);
 const template=await readFile('scripts/offline-worker.js','utf8');
-await writeFile(path.join(root,'sw.js'), 'const VERSION='+JSON.stringify(version)+';\nconst ASSETS='+JSON.stringify(assets)+';\n'+template);
+const version=hash.update(template).digest('hex').slice(0,24);
+await writeFile(path.join(root,'sw.js'), 'const VERSION='+JSON.stringify(version)+';\nconst ASSETS='+JSON.stringify(assets)+';\nconst DIGESTS='+JSON.stringify(digests)+';\n'+template);
 console.log('Offline shell: '+version+' ('+assets.length+' assets)');

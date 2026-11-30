@@ -1,11 +1,20 @@
 /* Generated into dist/sw.js after Vite build. Never cache operational API requests or map tiles. */
 const PREFIX='ca-shell-';
+async function verifiedResponse(url){
+  const response=await fetch(url,{cache:'reload'});
+  if(!response.ok)throw Error('Asset unavailable');
+  const bytes=await response.clone().arrayBuffer();
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  if(digest!==DIGESTS[url])throw Error('Asset version mismatch');
+  return response;
+}
 const NAME=PREFIX+VERSION;
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(NAME);
     try {
-      await cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})));
+      const responses=await Promise.all(ASSETS.map(async url=>[url,await verifiedResponse(url)]));
+      await Promise.all(responses.map(([url,response])=>cache.put(url,response)));
     } catch(error) { await caches.delete(NAME); throw error; }
   })());
 });
@@ -24,7 +33,8 @@ self.addEventListener('fetch',event=>{
   if(!ASSETS.includes(key))return;
   event.respondWith((async()=>{
     const cache=await caches.open(NAME);
-    return (await cache.match(key))||fetch(request);
+    const saved=await cache.match(key);if(saved)return saved;
+    try{const response=await verifiedResponse(key);await cache.put(key,response.clone());return response;}catch{return fetch(request);}
   })());
 });
 self.addEventListener('message',event=>{
@@ -32,6 +42,7 @@ self.addEventListener('message',event=>{
   event.waitUntil((async()=>{
     try {
       const cache=await caches.open(NAME);
+      if(self.navigator.onLine){await Promise.all(ASSETS.map(async a=>{if(!await cache.match(a)){try{await cache.put(a,await verifiedResponse(a));}catch{/* unavailable or newer release; never mix versions */}}}));}
       const matches=await Promise.all(ASSETS.map(a=>cache.match(a)));
       event.ports[0].postMessage({ready:matches.every(Boolean),version:VERSION,available:matches.filter(Boolean).length,total:ASSETS.length});
     } catch {event.ports[0].postMessage({ready:false});}

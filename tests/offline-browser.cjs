@@ -70,7 +70,23 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   await click(page,'Remove coverage');await page.getByText('Removal verified.',{exact:true}).waitFor();
   assert.equal(await packageBytes(page),null);assert.deepEqual(await snap(page),second);
   await click(page,'Close');await page.getByText('No offline geographical coverage',{exact:true}).waitFor();
+  // Browser storage removal via DevTools protocol models cache eviction without clearing operational localStorage.
+  await modal(page);await click(page,'Prepare pilot');await page.getByText('Package saved and read back successfully.',{exact:true}).waitFor();await click(page,'Close');
+  const cdp=await context.newCDPSession(page);
+  await context.setOffline(true);
+  await cdp.send('Storage.clearDataForOrigin',{origin:new URL(url).origin,storageTypes:'cache_storage'});
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.getByText(/App offline: not verified/).waitFor();
+  await page.getByText('No offline geographical coverage',{exact:true}).waitFor();
+  assert.deepEqual(await snap(page),second);
+  await context.setOffline(false);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.getByText(/App offline: prepared/).waitFor({timeout:30000});
+  await modal(page);await click(page,'Prepare pilot');await page.getByText('Package saved and read back successfully.',{exact:true}).waitFor();
+  await click(page,'Close');await context.setOffline(true);await page.reload();
+  await page.getByText(/App offline: prepared/).waitFor();assert.deepEqual(await snap(page),second);
   await context.close();
+  console.log('PASS: controlled browser CacheStorage eviction, missing-state detection, online shell repair, geographical re-preparation and offline reload');
   console.log('PASS: '+(process.env.CA_REAL_PILOT?'real imported pilot':'synthetic pilot fixture')+'; cold offline page, refresh, local writes, invalid import, interrupted preparation, recovery, verified removal.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
