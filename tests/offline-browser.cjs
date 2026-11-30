@@ -72,8 +72,9 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   const noticeOpened = page.waitForEvent('popup');
   await page.getByRole('link',{name:'Browser notices',exact:true}).click();
   const notices = await noticeOpened;
-  await notices.waitForLoadState('domcontentloaded');
-  assert.equal(new URL(notices.url()).pathname,'/third-party-notices.txt');
+  const noticeUrl = new URL('/third-party-notices.txt',url).href;
+  await notices.waitForURL(noticeUrl,{waitUntil:'domcontentloaded'});
+  assert.equal(await notices.evaluate(()=>navigator.onLine),false);
   const noticeText = await notices.locator('body').innerText();
   for (const entry of ['react-dom','tailwindcss','JSZip browser distribution','Jean-loup Gailly and Mark Adler']) {
     assert.ok(noticeText.includes(entry),'Missing browser notice: '+entry);
