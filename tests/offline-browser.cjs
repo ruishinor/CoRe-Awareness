@@ -24,13 +24,15 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   });
   const open=async()=>{const p=await context.newPage();p.on('dialog',d=>d.accept());await p.goto(url);return p;};
   const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
-  const modal=p=>p.getByTitle('Local GeoJSON and offline limitations').click();
+  const tools=p=>p.locator('header summary').click();
+  const modal=async p=>{await tools(p);await p.getByTitle('Local GeoJSON and offline limitations').click();};
+  const status=async(p,pattern,options)=>{await tools(p);await p.getByText(pattern).waitFor(options);await tools(p);};
   const snap=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),key);
   const packageBytes=p=>p.evaluate(async()=>{const c=await caches.open('ca-geography-v1');const response=await c.match(location.origin+'/__ca_offline_geography__/oslo-north.json');return response?await response.text():null;});
   let page=await open();
-  await page.getByText(/App offline: prepared/).waitFor({timeout:30000});
+  await status(page,/App offline: prepared/,{timeout:30000});
   await click(page,'Add marker');await click(page,'Use pin location');
-  await page.getByPlaceholder('e.g. 2 adults stranded, requires winch extraction...').fill('Synthetic offline observation');
+  await page.getByRole('textbox',{name:'Notes and details'}).fill('Synthetic offline observation');
   await click(page,'Save local marker');const first=await snap(page);assert.equal(first.markers.length,1);
   await modal(page);
   // Real source is optional for this deterministic run. Fixture is explicitly synthetic.
@@ -61,8 +63,8 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   await context.setOffline(true);
   await page.close();
   page=await open(); // new document, same persisted browser profile, no network
-  await page.getByText(/App offline: prepared/).waitFor();
-  await page.getByText(/Map: local pilot/).waitFor();
+  await status(page,/App offline: prepared/);
+  await status(page,/Map: local pilot/);
   await click(page,'Show pilot');
   await page.getByText(/Offline pilot · selected features only|Partial coverage · outside pilot is blank/).waitFor();
   await page.locator('.leaflet-offlineGeography-pane canvas').waitFor({state:'visible'});
@@ -82,7 +84,7 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   await notices.close();
   await click(page,'Close');
   await click(page,'Add marker');await click(page,'Use pin location');
-  await page.getByPlaceholder('e.g. 2 adults stranded, requires winch extraction...').fill('Second synthetic observation offline');
+  await page.getByRole('textbox',{name:'Notes and details'}).fill('Second synthetic observation offline');
   await click(page,'Save local marker');const second=await snap(page);assert.equal(second.markers.length,2);
   await page.reload();assert.deepEqual(await snap(page),second);
   await context.setOffline(false);
@@ -103,15 +105,15 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   const cacheEntries=await page.evaluate(async()=>{const keys=await caches.keys();return (await Promise.all(keys.map(async k=>(await (await caches.open(k)).keys()).length))).reduce((a,b)=>a+b,0);});
   assert.equal(cacheEntries,0,'CacheStorage entries remain after browser clear');
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await page.getByText(/App offline: not verified/).waitFor();
+  await status(page,/App offline: not verified/);
   await page.getByText('No offline geographical coverage',{exact:true}).waitFor();
   assert.deepEqual(await snap(page),second);
   await context.setOffline(false);
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await page.getByText(/App offline: prepared/).waitFor({timeout:30000});
+  await status(page,/App offline: prepared/,{timeout:30000});
   await modal(page);await click(page,'Prepare pilot');await page.getByText('Package saved and read back successfully.',{exact:true}).waitFor();
   await click(page,'Close');await context.setOffline(true);await page.reload();
-  await page.getByText(/App offline: prepared/).waitFor();assert.deepEqual(await snap(page),second);
+  await status(page,/App offline: prepared/);assert.deepEqual(await snap(page),second);
   await context.close();
   console.log('PASS: controlled browser CacheStorage eviction, missing-state detection, online shell repair, geographical re-preparation and offline reload');
   console.log('PASS: '+(process.env.CA_REAL_PILOT?'real imported pilot':'synthetic pilot fixture')+'; cold offline page, refresh, local writes, invalid import, interrupted preparation, recovery, verified removal.');
