@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import {AreaTools,type AreaDraft} from './AreaTools';
-import type {GeographicArea} from '../types/cop';
+import type {GeographicArea,MapView} from '../types/cop';
 import { MapPin } from 'lucide-react';
 import {PILOT,type PilotPackage} from '../domain/offlineGeography';
 import { 
@@ -39,7 +39,11 @@ interface TacticalMapProps {
   offlinePackage?:PilotPackage|null;
   isSosActive: boolean;
   centerTrigger?: number;
-  mapTarget?: {lat:number;lng:number}|null;
+  mapTarget?: {lat:number;lng:number;zoom?:number}|null;
+  savedView?:MapView|null;
+  onViewChange?:(view:MapView)=>void;
+  onSaveView?:(view:MapView)=>boolean;
+  onRestoreView?:(view:MapView)=>void;
   onMapCenterPlacement: (lat: number, lng: number) => void;
   onSelectMarker: (marker: MapMarker) => void;
   onSelectSector: (sector: OperationalSector) => void;
@@ -69,6 +73,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   isSosActive,
   centerTrigger,
   mapTarget,
+  savedView,onViewChange,onSaveView,onRestoreView,
   onMapCenterPlacement,
   onSelectMarker,
   onSelectSector,
@@ -185,8 +190,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     });
   }, [centerTrigger]);
 
-  useEffect(()=>{if(mapTarget&&isMapLatLng(mapTarget.lat,mapTarget.lng))mapInstanceRef.current?.setView([mapTarget.lat,mapTarget.lng],15,{animate:false});},[mapTarget]);
+  useEffect(()=>{if(mapTarget&&isMapLatLng(mapTarget.lat,mapTarget.lng))mapInstanceRef.current?.setView([mapTarget.lat,mapTarget.lng],mapTarget.zoom??15,{animate:false});},[mapTarget]);
 
+  const readView=():MapView|null=>{const map=mapInstanceRef.current;if(!map)return null;const c=map.wrapLatLng(map.getCenter());if(!isMapLatLng(c.lat,c.lng))return null;return {lat:c.lat,lng:c.lng,zoom:map.getZoom(),basemap:tileMode==='offline_cached'?'dark':tileMode};};
+  useEffect(()=>{if(!mapReady||!onViewChange)return;const update=()=>{const view=readView();if(view)onViewChange(view);};mapReady.on('moveend zoomend',update);update();return()=>{mapReady.off('moveend zoomend',update);};},[mapReady,tileMode,onViewChange]);
   // Update User Marker & Accuracy Circle
   useEffect(() => {
     if (!mapInstanceRef.current) return;
@@ -455,6 +462,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <div className="absolute right-0 top-full w-max flex flex-col gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-700 shadow-xl">
             <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length&&!areas?.some(a=>a.visible)} onClick={fitWorkspace}>Fit workspace records</button>
             <button className="min-h-[44px] px-3 text-left text-sm" onClick={resetView}>Restore default map view</button>
+            {!demo&&onSaveView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>{const view=readView();if(view)onSaveView(view);}}>Save current map view</button>}
+            {!demo&&savedView&&onRestoreView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>onRestoreView(savedView)}>Restore saved map view</button>}
           </div>
         </details>}
         {!demo&&!sharedMode&&!readOnly&&!placementMode&&mapReady&&areas&&onSaveArea&&onDeleteArea&&<AreaTools map={mapReady} areas={areas} sectors={sectors} onSave={onSaveArea} onDelete={onDeleteArea} onEditing={setAreaEditing}/>}
