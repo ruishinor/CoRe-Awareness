@@ -1,5 +1,8 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const pathUtil=require('node:path');
+async function capture(page,name){if(!process.env.RUNNER_TEMP&&!process.env.FIELD_SCREENSHOTS)return;const dir=process.env.FIELD_SCREENSHOTS||pathUtil.join(process.env.RUNNER_TEMP,'field-screenshots');fs.mkdirSync(dir,{recursive:true});await page.screenshot({path:pathUtil.join(dir,name+'.png')});}
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
   const key='core-awareness.workspace.v1';
@@ -73,6 +76,7 @@ const assert=require('node:assert/strict');
     await pan('ArrowRight');await click(page,'Add vertex at center');
     await pan('ArrowDown');await click(page,'Add vertex at center');
     await pan('ArrowLeft');await click(page,'Add vertex at center');
+    await capture(page,'area-boundary-editor');
     await click(page,'Save boundary');
     let withArea=await snapshot(page);assert.equal(withArea.areas.length,1);assert.equal(withArea.areas[0].coordinates.length,4);
     const originalArea=withArea.areas[0];
@@ -98,7 +102,6 @@ const assert=require('node:assert/strict');
     await click(page,'Export complete workspace JSON');
     const download=await downloaded;
     const path=await download.path();
-    const fs=require('node:fs');
     const contents=fs.readFileSync(path);
     assert.deepEqual(JSON.parse(contents),exported);
     const other=await profile();
@@ -116,6 +119,7 @@ const assert=require('node:assert/strict');
     await page.getByLabel('Contacts',{exact:true}).selectOption('associated');
     await page.getByRole('checkbox',{name:/Include current map view/}).check();
     await click(page,'Review export');
+    await capture(page,'portable-export-preview');
     const packageDownload=page.waitForEvent('download');await click(page,'Download package');
     const selectedBytes=fs.readFileSync(await (await packageDownload).path());
     const selected=JSON.parse(selectedBytes);
@@ -129,6 +133,7 @@ const assert=require('node:assert/strict');
     const input=receiver.page.getByLabel('Choose workspace or package JSON');
     await input.setInputFiles({name:'selected.json',mimeType:'application/json',buffer:selectedBytes});
     await receiver.page.getByText('Import preview',{exact:true}).waitFor();
+    await capture(receiver.page,'portable-import-preview');
     await click(receiver.page,'Apply import');
     await receiver.page.getByText('Package imported. Existing IDs were not overwritten.',{exact:true}).waitFor();
     const received=await snapshot(receiver.page);assert.equal(received.markers.length,1);assert.equal(received.contacts.length,1);assert.equal(received.areas.length,1);
@@ -141,6 +146,6 @@ const assert=require('node:assert/strict');
     await click(receiver.page,'Done');await receiver.page.reload();assert.deepEqual(await snapshot(receiver.page),repeated);
     await receiver.context.close();
     await context.close();
-    console.log('PASS: browser placement cancellation, creation, reload, demo isolation, manual position, export, clean-profile restore and deletion');
+    console.log('PASS: browser placement, contacts, area editing/display, saved-place and mocked address search, complete backup, selective package minimization, clean-profile import, repeated import, malformed rejection and reload');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
