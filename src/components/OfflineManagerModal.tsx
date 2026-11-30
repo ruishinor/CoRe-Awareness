@@ -1,26 +1,45 @@
-import React, {useState} from 'react';
-export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop}: {onClose: () => void; onImportCustomGeoJson: (name: string,data: unknown) => {sectors: number; markers: number; skippedDemoPeers: number}; onExportCop: () => void}) {
-  const [status,setStatus] = useState('');
-  async function importFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!/\.(geojson|json)$/i.test(file.name) || file.size > 5*1024*1024) {setStatus('Only GeoJSON/JSON files up to 5 MB are supported.');return;}
-    try {
-      const result = onImportCustomGeoJson(file.name,JSON.parse(await file.text()));
-      setStatus(`Added ${result.sectors} sector(s) and ${result.markers} marker(s) to this session. ${result.skippedDemoPeers ? `Ignored ${result.skippedDemoPeers} simulated peer point(s).` : ''}`);
-    } catch (error) {
-      setStatus('Import rejected; no map changes made. ' + (error instanceof SyntaxError ? 'Invalid JSON.' : error instanceof Error ? error.message : 'File read error.'));
-    }
+import React,{useState} from 'react';
+interface Props {
+  onClose:()=>void;
+  onImportCustomGeoJson:(name:string,data:unknown)=>{sectors:number;markers:number;skippedDemoPeers:number};
+  onExportCop:()=>void;
+  demo:boolean;
+  onExportWorkspace:()=>void;
+  onRestoreWorkspace:(data:unknown)=>void;
+  onReset:()=>void;
+  onDelete:()=>void;
+  recoveryRaw:string|null;
+}
+export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,demo,onExportWorkspace,onRestoreWorkspace,onReset,onDelete,recoveryRaw}:Props) {
+  const [status,setStatus]=useState('');
+  async function importFile(e:React.ChangeEvent<HTMLInputElement>,backup:boolean) {
+    const file=e.target.files?.[0];e.target.value='';
+    if(!file)return;
+    if(file.size>5*1024*1024){setStatus('File exceeds 5 MB.');return;}
+    try{
+      const data:unknown=JSON.parse(await file.text());
+      if(backup){onRestoreWorkspace(data);setStatus('Workspace restored.');}
+      else{const result=onImportCustomGeoJson(file.name,data);setStatus('Saved '+result.sectors+' sector(s) and '+result.markers+' marker(s). Ignored '+result.skippedDemoPeers+' simulated peer point(s).');}
+    }catch(e){setStatus('Not imported. '+(e instanceof Error?e.message:'File read error.'));}
+  }
+  function exportRecovery(){
+    if(recoveryRaw===null)return;
+    const url=URL.createObjectURL(new Blob([recoveryRaw],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='Core-Awareness-recovery.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <section role="dialog" aria-label="Map files" className="w-full max-w-lg bg-zinc-900 border border-zinc-700 rounded-xl p-5 space-y-4">
-      <h2 className="font-bold text-lg">Map files</h2>
-      <p className="text-sm text-amber-300">Offline tile downloads, cache statistics and MBTiles mounting are not implemented. Basemaps require internet access.</p>
-      <label className="block text-sm">Import local GeoJSON sectors or marker points (session only)<input className="block mt-2 w-full text-xs" type="file" accept=".geojson,.json" onChange={importFile}/></label>
-      <p className="text-xs text-zinc-400">Supports local, single-ring polygons and classified marker points. Holes, MultiPolygons, custom CRS and other geometries are rejected. Invalid files are not partially imported.</p>
-      {status && <p role="status" className="text-sm">{status}</p>}
-      <div className="flex gap-2"><button className="bg-emerald-700 rounded p-2 text-sm" onClick={onExportCop}>Export demo snapshot (GeoJSON)</button><button className="bg-zinc-800 rounded p-2" onClick={onClose}>Close</button></div>
+    <section role="dialog" aria-label="Workspace and map files" className="w-full max-w-lg max-h-[85vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-5 space-y-4">
+      <h2 className="font-bold text-lg">Workspace and map files</h2>
+      <p className="text-sm text-amber-300">Single browser/device only. No transmission, offline basemap guarantee, or encryption at rest. Export a backup before clearing browser data.</p>
+      {demo?<p className="text-sm">Fictional demo is read only. Switch to local workspace to edit or restore.</p>:<>
+        <label className="block text-sm">Import GeoJSON map features (adds new objects)<input className="block mt-2 w-full text-xs" type="file" accept=".geojson,.json" onChange={e=>void importFile(e,false)}/></label>
+        <p className="text-xs text-zinc-400">Simple polygons and classified points. Map interchange assigns new IDs and is not a complete workspace backup.</p>
+        <label className="block text-sm">Restore complete workspace JSON (replaces local data)<input className="block mt-2 w-full text-xs" type="file" accept=".json" onChange={e=>void importFile(e,true)}/></label>
+        <button className="bg-emerald-700 rounded p-2 text-sm" onClick={onExportWorkspace}>Export complete workspace JSON</button>
+        {recoveryRaw!==null&&<button className="bg-amber-800 rounded p-2 text-sm" onClick={exportRecovery}>Export unreadable original storage</button>}
+        <div className="flex flex-wrap gap-2"><button className="bg-zinc-800 rounded p-2 text-sm" onClick={onReset}>Reset to empty workspace</button><button className="bg-red-950 rounded p-2 text-sm" onClick={onDelete}>Delete saved workspace</button></div>
+      </>}
+      {status&&<p role="status" className="text-sm">{status}</p>}
+      <div className="flex gap-2"><button className="bg-zinc-800 rounded p-2 text-sm" onClick={onExportCop}>Export map GeoJSON</button><button className="bg-zinc-800 rounded p-2" onClick={onClose}>Close</button></div>
     </section>
   </div>;
 }
