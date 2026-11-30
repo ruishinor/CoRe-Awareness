@@ -27,3 +27,11 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:4173/ >/dev/null
           NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/workspace-browser.cjs
+          FIELD_SCREENSHOTS="$RUNNER_TEMP/field-screenshots" NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/field-workflow-browser.cjs
+      - name: Retain field scenario captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: field-workflow-captures
+          path: ${{ runner.temp }}/field-screenshots
+          if-no-files-found: ignore
