@@ -58,4 +58,6 @@ test('public service source survives metadata and note redaction and repeated po
  assert.equal(makePackage(imported,select,null,'selection',400).records.markers[0].observation.reference,ref);
  const privateRef={...w,markers:[{...w.markers[0],observation:observation('import',null,100,'Private creator',ref+'?account=123')}]};
  assert.equal(makePackage(privateRef,select,null,'selection',200).records.markers[0].observation.reference,undefined);
+ const privatePath={...w,markers:[{...w.markers[0],observation:observation('import',null,100,'Private creator','https://www.oslo.kommune.no/private/account/123')}]};
+ assert.equal(makePackage(privatePath,select,null,'selection',200).records.markers[0].observation.reference,undefined);
 });

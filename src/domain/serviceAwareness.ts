@@ -90,3 +90,9 @@ export function publicServiceReference(value:unknown):string|undefined{
  return url.href;
  }catch{return undefined;}
 }
+
+// Metadata-redacted exports must not expose an arbitrary same-origin path.
+export function directoryServiceReference(value:unknown):string|undefined{
+ const url=publicServiceReference(value);if(!url)return undefined;
+ return sources.find(s=>s.access==='manual incorporation'&&new URL(s.url).href===url)?.url;
+}

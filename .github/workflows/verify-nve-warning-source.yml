@@ -1,0 +1,17 @@
+name: Verify NVE warning source candidate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/domain/nveWarnings.ts'
+      - 'scripts/verify-nve-warning-source.mjs'
+permissions:
+  contents: read
+jobs:
+  warning-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun scripts/verify-nve-warning-source.mjs

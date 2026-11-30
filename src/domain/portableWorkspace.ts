@@ -1,4 +1,4 @@
-import {publicServiceReference} from './serviceAwareness';
+import {publicServiceReference,directoryServiceReference} from './serviceAwareness';
 import type {MapMarker,OperationalSector,GeographicArea,Contact,ObservationMeta,MapView} from '../types/cop';
 import {MAX_BACKUP_BYTES,emptyWorkspace,validateWorkspace,validateView,observation,change,type Workspace,type Observed} from './workspace';
 export type ContactMode='none'|'associated'|'manual'|'all';
@@ -12,7 +12,7 @@ const object=(v:unknown):Record<string,unknown>=>v!==null&&typeof v==='object'&&
 const keys=(v:Record<string,unknown>,allowed:string[])=>{if(Object.keys(v).some(k=>!allowed.includes(k)))fail('Unsupported package fields.');};
 const array=(v:unknown):unknown[]=>Array.isArray(v)?v:fail('Expected package record collection.');
 const bounded=(raw:unknown)=>{if(new TextEncoder().encode(JSON.stringify(raw)).byteLength>MAX_BACKUP_BYTES)fail('Package exceeds the 5 MB limit.');};
-const attribution=(m:ObservationMeta)=>m.reference?.startsWith('© Kartverket')?m.reference:publicServiceReference(m.reference);
+const attribution=(m:ObservationMeta)=>m.reference?.startsWith('© Kartverket')?m.reference:directoryServiceReference(m.reference);
 function copyMeta(m:ObservationMeta,include:boolean,at:number):ObservationMeta{
  return include?{creator:m.creator,source:m.source,observedAt:m.observedAt,modifiedAt:m.modifiedAt,uncertainty:'unverified',reference:m.reference}:{creator:'Exported record',source:'import',observedAt:null,modifiedAt:at,uncertainty:'unverified',reference:attribution(m)};
 }
