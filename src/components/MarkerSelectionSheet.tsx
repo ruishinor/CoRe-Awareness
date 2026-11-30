@@ -34,7 +34,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
   },
   {
     type: 'VICTIM',
-    label: 'Victim',
+    label: 'Person needing help',
     icon: <User className="w-7 h-7" />,
     isCritical: true,
     bgClass: 'bg-red-950/60 hover:bg-red-900/70',
@@ -43,7 +43,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
   },
   {
     type: 'STAGING_AREA',
-    label: 'Staging Area',
+    label: 'Assembly area',
     icon: <Flag className="w-7 h-7" />,
     bgClass: 'bg-blue-950/50 hover:bg-blue-900/60',
     borderClass: 'border-blue-600',
@@ -51,7 +51,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
   },
   {
     type: 'MEDICAL',
-    label: 'Medical',
+    label: 'First aid',
     icon: <Cross className="w-7 h-7" />,
     bgClass: 'bg-emerald-950/50 hover:bg-emerald-900/60',
     borderClass: 'border-emerald-600',
@@ -67,7 +67,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
   },
   {
     type: 'SUPPLY',
-    label: 'Supply Cache',
+    label: 'Supplies',
     icon: <Package className="w-7 h-7" />,
     bgClass: 'bg-orange-950/50 hover:bg-orange-900/60',
     borderClass: 'border-orange-600',
@@ -75,7 +75,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
   },
   {
     type: 'RALLY',
-    label: 'Rally Point',
+    label: 'Meeting point',
     icon: <MapPin className="w-7 h-7" />,
     bgClass: 'bg-purple-950/50 hover:bg-purple-900/60',
     borderClass: 'border-purple-600',
@@ -100,11 +100,11 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
   const quickPresets: Record<MarkerType, string[]> = {
     HAZARD: ['Road washed out', 'Downed power line', 'Bridge collapsed', 'Unstable mudslide'],
     VICTIM: ['Stranded civilian', 'Hypothermic hiker', 'Trapped under rubble', 'Medical urgency'],
-    STAGING_AREA: ['Forward Command Post', 'Helicopter LZ 1', 'Boat Launch', 'ATV Depot'],
+    STAGING_AREA: ['Volunteer check-in', 'Equipment collection', 'Meeting area', 'Vehicle access'],
     MEDICAL: ['Triage Tent', 'Field Hospital', 'Casualty Collection Point', 'Ambulance Staging'],
     WATER: ['Potable Water Tank', 'Purification Unit', 'Spring Source', 'Distribution Point'],
-    SUPPLY: ['Rations & MREs', 'Chainsaws & Fuel', 'Ropes & Harnesses', 'Generator & Lights'],
-    RALLY: ['Secondary Rally Point', 'Evacuation Rendezvous', 'Check-In Gate', 'Safe Zone'],
+    SUPPLY: ['Food supplies', 'Equipment', 'Tools', 'Lighting'],
+    RALLY: ['Meeting point', 'Check-in location', 'Rest area', 'Assembly area'],
   };
 
   const handleConfirm = () => {
@@ -131,7 +131,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
             </div>
           </div>
           <button 
-            onClick={onClose}
+            onClick={onClose} aria-label="Close marker form"
             className="w-9 h-9 rounded-full bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -141,16 +141,16 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
         {/* 3-Column Large Touch Target Grid (Minimum 48dp) */}
         <div className="mt-4">
           <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block mb-2">
-            Standard ICS / Civilian Classification
+            Choose a record category
           </label>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {MARKER_OPTIONS.map((opt) => {
               const isSelected = selectedType === opt.type;
               return (
                 <button
                   key={opt.type}
                   type="button"
-                  onClick={() => setSelectedType(opt.type)}
+                  aria-pressed={isSelected} onClick={() => setSelectedType(opt.type)}
                   className={`min-h-[76px] p-2 rounded-xl border-2 flex flex-col items-center justify-center gap-1.5 transition-all text-center ${
                     isSelected
                       ? `${opt.bgClass} ${opt.borderClass} ring-2 ring-sky-400/50 scale-[1.02]`
@@ -177,10 +177,10 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
         {/* Field Remarks Input */}
         <div className="mt-4">
           <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider block mb-1.5">
-            Operational Remarks & Details
+            Notes and details
           </label>
           <input
-            type="text"
+            type="text" aria-label="Notes and details"
             value={remarks}
             maxLength={2000}
             onChange={(e) => setRemarks(e.target.value)}
