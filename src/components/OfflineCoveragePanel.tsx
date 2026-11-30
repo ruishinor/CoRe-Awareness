@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {PILOT,MAX_PACKAGE_BYTES,preparePilot} from '../domain/offlineGeography';
 import {savePilot,removePilot} from '../domain/offlineStorage';
 import type {OfflineState} from '../domain/useOffline';
-export function OfflineCoveragePanel({offline}:{offline:OfflineState}){
+export function OfflineCoveragePanel({offline,sharedMode=false}:{offline:OfflineState;sharedMode?:boolean}){
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
   const [received,setReceived]=useState(0);
@@ -31,7 +31,7 @@ export function OfflineCoveragePanel({offline}:{offline:OfflineState}){
     <h3 className="font-semibold">Offline availability</h3>
     <div>Application: {offline.shell.ready?'Cached · '+offline.shell.available+'/'+offline.shell.total+' assets · '+offline.shell.version:'Not verified for offline startup'}</div>
     <div>Network: {offline.online?'Browser reports connected (not a reachability check)':'Disconnected'}</div>
-    <div>Communications: unavailable · local records only</div>
+    <div>Communications: {sharedMode?'See shared session connection status':'unavailable · local records only'}</div>
     <div>Geography: {offline.stored?'Saved pilot package':'No saved coverage'}</div>
     {offline.storageError&&<p role="alert">{offline.storageError}</p>}
     <p className="text-xs text-zinc-300">{PILOT.name} · 59.94–59.96° N, 10.72–10.76° E. Selected roads, paths and water lines/outlines only. No buildings, terrain, labels, routing or completeness guarantee.</p>
@@ -41,7 +41,7 @@ export function OfflineCoveragePanel({offline}:{offline:OfflineState}){
       <button disabled={busy||!offline.online} className="bg-sky-800 disabled:opacity-50 rounded p-2" onClick={download}>Prepare pilot</button>
       {canCancel&&<button className="bg-zinc-700 rounded p-2" onClick={()=>operation.current?.abort()}>Cancel preparation</button>}
       <button disabled={busy||(!offline.stored&&!offline.storageError)} className="bg-red-950 disabled:opacity-50 rounded p-2" onClick={remove}>Remove coverage</button>
-      <button disabled={!offline.online&&offline.localMap} className="bg-zinc-700 disabled:opacity-50 rounded p-2" onClick={()=>{offline.setLocalMap(!offline.localMap);}}>Use {offline.localMap?'online map':'offline map'}</button>
+      {!sharedMode&&<button disabled={!offline.online&&offline.localMap} className="bg-zinc-700 disabled:opacity-50 rounded p-2" onClick={()=>{offline.setLocalMap(!offline.localMap);}}>Use {offline.localMap?'online map':'offline map'}</button>}
     </div>
     <label className="block text-xs">Import prepared pilot JSON<input disabled={busy} type="file" accept=".json,application/json" className="block mt-1" onChange={e=>{const file=e.target.files?.[0];e.target.value='';importFile(file);}}/></label>
     {busy&&received>0&&<p>{received.toLocaleString()} source bytes received</p>}

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bun test tests/local-workspace.test.js tests/map-integrity.test.js tests/offline-geography.test.js
+      - run: bun test tests/local-workspace.test.js tests/map-integrity.test.js tests/offline-geography.test.js tests/shared-sessions.test.js
       - run: bun run lint
       - run: bun run build
       - name: Bounded isolated browser scenario
@@ -44,3 +44,18 @@ jobs:
           name: oslo-north-pilot-odbl
           path: ${{ runner.temp }}/oslo-north-pilot.json
           if-no-files-found: ignore
+
+      - name: Isolated shared pilot browser scenario
+        run: |
+          export CORE_SHARED_ENABLED=1 CORE_SHARED_ENROLLMENT_KEY=synthetic-enrollment-key-only-for-test-123 CORE_SHARED_PORT=4174
+          PILOT_DIR=$(mktemp -d "$RUNNER_TEMP/core-shared.XXXXXX")
+          export CORE_SHARED_DB="$PILOT_DIR/state.sqlite"
+          bun server/pilot.js > "$RUNNER_TEMP/core-shared-pilot.log" 2>&1 &
+          PILOT_PID=$!
+          trap 'kill "$PILOT_PID" 2>/dev/null || true; rm -rf "$PILOT_DIR"' EXIT
+          for i in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:4174/api/shared/config >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4174/api/shared/config >/dev/null
+          NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/shared-browser.cjs
