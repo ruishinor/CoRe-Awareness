@@ -57,7 +57,8 @@ export function createSharedService({dbPath, enrollmentKey, now=Date.now, enable
     const objects=all('SELECT id,kind,actor,revision,observed AS observedAt,received AS receivedAt,data FROM objects WHERE session=? AND data IS NOT NULL ORDER BY id',s).map(o=>({...o,data:JSON.parse(o.data)}));
     const members=all('SELECT m.actor AS id,a.name,m.role FROM members m JOIN accounts a ON a.id=m.actor WHERE m.session=? ORDER BY a.name',s);
     const locations=all('SELECT l.actor,a.name,l.lat,l.lng,l.accuracy,l.observed AS observedAt,l.received AS receivedAt FROM locations l JOIN accounts a ON a.id=l.actor WHERE l.session=? AND l.observed>?',s,t-60000);
-    return {session,role:m.role,actor:a,objects,members,locations,locationVersion:m.location_version};
+    const events=all('SELECT revision,actor,kind,object_id AS objectId,operation,received AS receivedAt FROM events WHERE session=? ORDER BY revision DESC LIMIT 50',s);
+    return {session,role:m.role,actor:a,objects,members,locations,events,locationVersion:m.location_version};
   }
   function command(s,a,p,t){
     const m=member(s,a.id);
