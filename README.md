@@ -70,7 +70,7 @@ On 30 November 2026, the [CA-A08.4 candidate checks](https://github.com/ruishino
 
 The browser scenarios include persistence, import and export, offline reopening and two separate participant profiles. These checks do not establish real-device or operational acceptance. Physical Android and iOS testing, assistive technology testing, live address-search connectivity and a controlled human coordination exercise remain outstanding.
 
-The last verified production baseline before this consolidated candidate was CA-A09.1, commit `41d637f`. See the release register for exact current deployment and validation evidence. Do not assume an unreleased candidate is available publicly.
+The consolidated CA-A08/09 release was verified at commit `01b76c6` on 1 December 2026. See the [release reconciliation](https://github.com/ruishinor/CoRe-Awareness/pull/25#issuecomment-7292956180) and release register for deployment and validation evidence. Later development candidates are not automatically available publicly.
 
 ## Limitations
 

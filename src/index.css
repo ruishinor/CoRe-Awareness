@@ -100,3 +100,12 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Empty spacing in the floating action cluster must not intercept map input. */
+.map-action-cluster { pointer-events: none; }
+.map-action-cluster > button, .map-action-cluster > div > * { pointer-events: auto; }
+/* Keep address search visible while recovering vertical map space on short wide screens. */
+@media (min-width: 800px) and (max-height: 500px) {
+  .map-workspace-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); }
+  .map-workspace-header > .map-workspace-search { display: flex; flex-direction: column; justify-content: center; }
+}

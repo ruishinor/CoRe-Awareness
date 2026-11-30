@@ -376,7 +376,7 @@ function LocalWorkspace() {
   return (
     <div className="relative w-full h-[100dvh] flex flex-col bg-zinc-950 text-zinc-100 overflow-y-auto font-sans">
       {/* Header and search share one overlay anchor, preserving access to both controls. */}
-      <div className="relative z-40 shrink-0">
+      <div className={'relative z-40 shrink-0'+(!demo?' map-workspace-header':'')}>
       <TopStatusBar
         callsign={callsign}
         locationSource={positionStatus}
