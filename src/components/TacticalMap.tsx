@@ -112,6 +112,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     const map = L.map(mapContainerRef.current, {
       center: userLocation.source==='unavailable'?BASE_OPERATIONAL_CENTER:[userLocation.lat,userLocation.lng],
       zoom: 15,
+      minZoom:0,maxZoom:19,
       zoomControl: false,
       attributionControl: true,
     });
