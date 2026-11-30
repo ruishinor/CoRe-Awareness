@@ -1,10 +1,10 @@
-import {AdaptiveNotes,MarkerAttributes,normalizedAttributes} from './MarkerSelectionSheet';
+import {AdaptiveNotes,MarkerAttributes,normalizedAttributes,quickPresets} from './MarkerSelectionSheet';
 import React,{useState} from 'react';
 import {composeNotes,type MapMarker,type PeerLocation,type OperationalSector,type MarkerType,type MarkerDetails,type Contact} from '../types/cop';
 import {formatCoordinates} from '../utils/geoUtils';
 import {freshness,isObservation,markerLabels,sectorLabels} from '../domain/fieldWorkflow';
 
-type Props={demo:boolean;now:number;markers:MapMarker[];sectors:OperationalSector[];peers:PeerLocation[];selected:MapMarker|null;onSelect:(id:string|null)=>void;onSector:(sector:OperationalSector)=>void;onClose:()=>void;onEdit:(id:string,type:MarkerType,remarks:string,resolved:boolean,details:MarkerDetails)=>boolean;contacts:Contact[];onSaveContact:(c:Contact)=>boolean;onDeleteContact:(id:string)=>boolean;onDelete:(id:string)=>void;onRecover:()=>boolean;canRecover:boolean;onMeasure:(marker:MapMarker)=>void;onHandover:()=>void;onDeveloper:()=>void;onAlarm:()=>void;alarm:boolean};
+type Props={demo:boolean;now:number;markers:MapMarker[];sectors:OperationalSector[];peers:PeerLocation[];selected:MapMarker|null;onSelect:(id:string|null)=>void;onSector:(sector:OperationalSector)=>void;onClose:()=>void;onEdit:(id:string,type:MarkerType,remarks:string,resolved:boolean,details:MarkerDetails)=>boolean;contacts:Contact[];onSaveContact:(c:Contact)=>boolean;onDeleteContact:(id:string)=>boolean;onDelete:(id:string)=>void;onRecover:()=>boolean;canRecover:boolean;onMeasure:(marker:MapMarker)=>void;onCenterMarker:(marker:MapMarker)=>void;onHandover:()=>void;onDeveloper:()=>void;onAlarm:()=>void;alarm:boolean};
 const button='min-h-[44px] rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-sm text-zinc-100 hover:bg-zinc-700';
 function MarkerEditor({marker,p}:{marker:MapMarker;p:Props}){
  const [type,setType]=useState(marker.type),[remarks,setRemarks]=useState(marker.freeNotes??marker.remarks),[resolved,setResolved]=useState(Boolean(marker.resolvedAt));
@@ -25,13 +25,13 @@ function MarkerEditor({marker,p}:{marker:MapMarker;p:Props}){
  {p.demo?<p className="whitespace-pre-wrap break-words">{marker.remarks}</p>:<form className="space-y-3" onSubmit={e=>{e.preventDefault();if(summary.length<=2000&&p.onEdit(marker.id,type,summary,resolved,{...normalizedAttributes(type,attributes),noteSuggestions:suggestions,freeNotes:remarks.trim()}))p.onSelect(null);}}>
  <label className="block">Category<select className={'block w-full mt-1 '+button} value={type} onChange={e=>setType(e.target.value as MarkerType)}>{Object.entries(markerLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
  <div><label htmlFor="edit-marker-notes" className="block mb-1">Notes</label><AdaptiveNotes id="edit-marker-notes" value={remarks} onChange={setRemarks}/></div>
- {suggestions.length>0&&<div className="flex flex-wrap gap-1">{suggestions.map(s=><button key={s} className={button} type="button" aria-label={'Remove suggestion '+s} onClick={()=>setSuggestions(v=>v.filter(x=>x!==s))}>{s} ×</button>)}</div>}
+ <div className="flex flex-wrap gap-1">{Array.from(new Set([...suggestions,...quickPresets[type]])).map(s=><button key={s} className={button} type="button" aria-pressed={suggestions.includes(s)} onClick={()=>setSuggestions(v=>v.includes(s)?v.filter(x=>x!==s):[...v,s])}>{suggestions.includes(s)?'✓ ':'+ '}{s}</button>)}</div>
  <MarkerAttributes type={type} value={attributes} onChange={setAttributes} contacts={p.contacts}/>
  <label className="flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="w-5 h-5" checked={resolved} onChange={e=>setResolved(e.target.checked)}/> Mark resolved locally</label>
  <p className="text-sm text-zinc-300">Editing a record does not refresh its observation time or verify it.</p>
  <button className={button} type="submit" disabled={summary.length>2000}>Save local changes</button>
  </form>}
- <div className="flex flex-wrap gap-2"><button className={button} onClick={()=>p.onMeasure(marker)}>Measure direct line</button>{!p.demo&&<button className={button+' text-red-200'} onClick={()=>p.onDelete(marker.id)}>Delete record</button>}</div>
+ <div className="flex flex-wrap gap-2"><button className={button} onClick={()=>p.onCenterMarker(marker)}>Show on map</button><button className={button} onClick={()=>p.onMeasure(marker)}>Measure direct line</button>{!p.demo&&<button className={button+' text-red-200'} onClick={()=>p.onDelete(marker.id)}>Delete record</button>}</div>
  </section>;
 }
 function ContactDetails({contact:c}:{contact:Contact}){
