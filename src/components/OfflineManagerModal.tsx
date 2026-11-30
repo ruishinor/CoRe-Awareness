@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import { MAX_BACKUP_BYTES } from '../domain/workspace';
 interface Props {
   onClose:()=>void;
   onImportCustomGeoJson:(name:string,data:unknown)=>{sectors:number;markers:number;skippedDemoPeers:number};
@@ -15,7 +16,7 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
   async function importFile(e:React.ChangeEvent<HTMLInputElement>,backup:boolean) {
     const file=e.target.files?.[0];e.target.value='';
     if(!file)return;
-    if(file.size>5*1024*1024){setStatus('File exceeds 5 MB.');return;}
+    if(file.size>MAX_BACKUP_BYTES){setStatus('File exceeds 5 MB.');return;}
     try{
       const data:unknown=JSON.parse(await file.text());
       if(backup){onRestoreWorkspace(data);setStatus('Workspace restored.');}
