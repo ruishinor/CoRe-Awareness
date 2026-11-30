@@ -87,7 +87,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
 interface MarkerSelectionSheetProps {
   coordinates: { lat: number; lng: number };
   onClose: () => void;
-  onDropMarker: (type: MarkerType, remarks: string) => void;
+  onDropMarker: (type: MarkerType, remarks: string) => boolean;
 }
 
 export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
@@ -109,8 +109,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
   };
 
   const handleConfirm = () => {
-    onDropMarker(selectedType, remarks.trim() || `${selectedType.replace('_', ' ')} waypoint`);
-    onClose();
+    if(onDropMarker(selectedType, remarks.trim() || `${selectedType.replace('_', ' ')} waypoint`))onClose();
   };
 
   return (
@@ -225,7 +224,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
             onClick={handleConfirm}
             className="flex-1 min-h-[48px] bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-sm transition-colors shadow-lg shadow-sky-900/30 flex items-center justify-center gap-2"
           >
-            <span>Add local demonstration marker</span>
+            <span>Save local marker</span>
           </button>
         </div>
       </div>
