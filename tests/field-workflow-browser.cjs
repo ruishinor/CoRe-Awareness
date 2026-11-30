@@ -67,7 +67,7 @@ const path=require('node:path');
   await click('Close');await click('Field overview');
   const pending=page.waitForEvent('download');await click('Export local handover');const download=await pending;
   const handover=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
-  assert.equal(handover.shared,false);assert.equal(handover.acknowledged,false);assert.equal(handover.workspace.schemaVersion,2);assert.equal(handover.workspace.sectors[0].status,'in_progress');
+  assert.equal(handover.shared,false);assert.equal(handover.acknowledged,false);assert.equal(handover.workspace.schemaVersion,3);assert.equal(handover.workspace.sectors[0].status,'in_progress');
   const recipient=await browser.newContext({viewport});
   await recipient.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
   const receivingPage=await recipient.newPage();receivingPage.on('dialog',d=>d.accept());await receivingPage.goto(url);

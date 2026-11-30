@@ -1,4 +1,4 @@
-import type { MapMarker, MarkerType, OperationalSector } from '../types/cop';
+import { LOCAL_MARKER_TYPES, type MapMarker, type MarkerType, type OperationalSector } from '../types/cop';
 
 export type LatLng = [number, number];
 type Position = [number, number]; // RFC 7946 [longitude, latitude]
@@ -82,7 +82,7 @@ export function sectorFeature(s: OperationalSector) {
   return { type: 'Feature', properties: {id:s.id,name:s.name,status:s.status,assignedTeam:s.assignedTeam,priority:s.priority,areaKm2:sectorAreaKm2(ring.map(([lng,lat])=>[lat,lng])),notes:s.notes}, geometry:{type:'Polygon',coordinates:[[...ring,ring[0]]]}};
 }
 export function markerFeature(m: MapMarker) {
-  return {type:'Feature',properties:{id:m.id,type:m.type,remarks:m.remarks,createdBy:m.createdBy,timestamp:m.timestamp,priority:m.priority,elevationMeters:m.elevationMeters},geometry:{type:'Point',coordinates:toGeoPosition([m.latitude,m.longitude])}};
+  return {type:'Feature',properties:{id:m.id,type:m.type,remarks:m.remarks,createdBy:m.createdBy,timestamp:m.timestamp,priority:m.priority,elevationMeters:m.elevationMeters,supportingPurposes:m.supportingPurposes,noteSuggestions:m.noteSuggestions,freeNotes:m.freeNotes,savedName:m.savedName,address:m.address,referenceState:m.referenceState},geometry:{type:'Point',coordinates:toGeoPosition([m.latitude,m.longitude])}};
 }
 function plain(value: unknown, fallback: string, key: string): string {
   if (value === undefined) return fallback;
@@ -98,7 +98,7 @@ const MARKER_TYPES: readonly MarkerType[] = ['HAZARD','VICTIM','STAGING_AREA','M
 export interface ImportedMapData { sectors: OperationalSector[]; markers: MapMarker[]; skippedDemoPeers: number; }
 
 /** All-or-nothing import of supported operational features. Demo telemetry is never imported as live data. */
-export function parseMapGeoJson(data: unknown, fileName: string, importId: string, now = Date.now()): ImportedMapData {
+export function parseMapGeoJson(data: unknown, fileName: string, importId: string, now = Date.now(), localExtended=false): ImportedMapData {
   const collection = record(data);
   if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features) || collection.features.length === 0 || collection.features.length > MAX_FEATURES) fail('Expected a FeatureCollection with 1–500 features.');
   if ('crs' in collection) fail('Custom CRS is unsupported; use RFC 7946 WGS84 coordinates.');
@@ -122,12 +122,21 @@ export function parseMapGeoJson(data: unknown, fileName: string, importId: strin
         const [longitude,latitude] = position(g.coordinates);
         if (p.simulated === true && p.type === undefined) { result.skippedDemoPeers++; continue; }
         if (p.simulated !== undefined) fail('Simulated points cannot be imported as operational markers.');
-        if (typeof p.type !== 'string' || !MARKER_TYPES.includes(p.type as MarkerType)) fail('Point must specify a supported marker type.');
+        if (typeof p.type !== 'string' || !(localExtended?LOCAL_MARKER_TYPES:MARKER_TYPES).includes(p.type as MarkerType)) fail('Point must specify a supported marker type.');
         const timestamp = p.timestamp === undefined ? now : p.timestamp;
         if (typeof timestamp !== 'number' || !Number.isSafeInteger(timestamp) || timestamp < 0) fail('Invalid marker timestamp; use non-negative Unix milliseconds.');
         const elevation = p.elevationMeters;
         if (elevation !== undefined && (typeof elevation !== 'number' || !Number.isFinite(elevation))) fail('Invalid elevationMeters.');
-        result.markers.push({id,type:p.type as MarkerType,latitude,longitude,createdBy:plain(p.createdBy,'Imported','createdBy'),remarks:plain(p.remarks,'','remarks'),timestamp,priority:p.priority === undefined ? undefined : choice(p.priority,['CRITICAL','HIGH','ROUTINE'],'ROUTINE','priority'),elevationMeters:elevation as number | undefined});
+        const extended:Partial<MapMarker>={};
+        if(localExtended){
+          if(p.supportingPurposes!==undefined){if(!Array.isArray(p.supportingPurposes)||p.supportingPurposes.length>LOCAL_MARKER_TYPES.length||p.supportingPurposes.some(v=>typeof v!=='string'||!LOCAL_MARKER_TYPES.includes(v as MarkerType)||v===p.type)||new Set(p.supportingPurposes).size!==p.supportingPurposes.length)fail('Invalid supporting purposes');extended.supportingPurposes=p.supportingPurposes as MarkerType[];}
+          if(p.noteSuggestions!==undefined){if(!Array.isArray(p.noteSuggestions)||p.noteSuggestions.length>100||p.noteSuggestions.some(v=>typeof v!=='string'||!v.length||v.length>256)||new Set(p.noteSuggestions).size!==p.noteSuggestions.length)fail('Invalid note suggestions');extended.noteSuggestions=p.noteSuggestions as string[];}
+          if(p.freeNotes!==undefined)extended.freeNotes=plain(p.freeNotes,'','freeNotes');
+          if(p.savedName!==undefined){const name=plain(p.savedName,'','savedName');if(!name.length||name.length>256)fail('Invalid saved location name');extended.savedName=name;}
+          if(p.address!==undefined){const address=plain(p.address,'','address');if(address.length>500)fail('Invalid address');extended.address=address;}
+          if(p.referenceState!==undefined){if(p.type!=='TURNAROUND'&&p.type!=='REFERENCE')fail('Invalid reference state');extended.referenceState=choice(p.referenceState,['planned','historical'],'planned','reference state');}
+        }
+        result.markers.push({...extended,id,type:p.type as MarkerType,latitude,longitude,createdBy:plain(p.createdBy,'Imported','createdBy'),remarks:plain(p.remarks,'','remarks'),timestamp,priority:p.priority === undefined ? undefined : choice(p.priority,['CRITICAL','HIGH','ROUTINE'],'ROUTINE','priority'),elevationMeters:elevation as number | undefined});
       } else {
         fail(`Unsupported geometry: ${typeof g.type === 'string' ? g.type.slice(0,80) : 'unknown'}. Use simple Polygons or operational marker Points; MultiPolygons are unsupported.`);
       }
