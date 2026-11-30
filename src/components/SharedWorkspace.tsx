@@ -63,22 +63,22 @@ function SessionView({actor,id,onExit}:{actor:Actor;id:string;onExit:()=>void}){
   const [clock,setClock]=useState(Date.now()),[tiles,setTiles]=useState(false),[panel,setPanel]=useState(true);
   const inFlight=useRef(false),active=useRef(true);
   useEffect(()=>{active.current=true;try{const raw=localStorage.getItem(storageKey);if(raw){const c=JSON.parse(raw) as Command;if(!c||typeof c.commandId!=='string'||typeof c.objectId!=='string'||!Number.isInteger(c.expectedRevision)||!['marker','sector','message'].includes(c.kind)||!['create','update','delete'].includes(c.operation))throw Error('Invalid pending command');setPending(c);}}catch{setStorageProblem(true);setStatus('Pending storage is unavailable or invalid. Editing blocked.');}finally{setPendingReady(true);}return()=>{active.current=false;};},[storageKey]);
-  const apply=(s:Snapshot)=>{if(s.actor.id!==actor.id||s.session.id!==id)throw new Error('Session identity changed');if(active.current){setSnap(s);setOnline(true);setClock(Date.now());}};
+  const apply=(s:Snapshot)=>{if(s.actor.id!==actor.id||s.session.id!==id)throw new Error('Session identity changed');if(active.current){setSnap(s);setOnline(true);setClock(Date.now());setStatus(v=>v==='Checking session…'?'Session loaded.':v);}};
   const fail=(e:unknown)=>{if(!active.current)return;if(e instanceof ApiError&&(e.status===401||e.status===404)){setUnavailable(true);setSnap(null);setOnline(false);setInvitation('');setSelected(null);setPin(null);setStatus('Session unavailable or access revoked.');}else{setOnline(false);setStatus(errorText(e));}};
   const poll=useCallback(async()=>{if(inFlight.current)return;inFlight.current=true;try{apply(await api<Snapshot>(base));}catch(e){fail(e);}finally{inFlight.current=false;}},[base,actor.id]);
   useEffect(()=>{void poll();const t=setInterval(()=>{setClock(Date.now());void poll();},3000);return()=>clearInterval(t);},[poll]);
   const coordinator=snap?.role==='coordinator';
   const canEdit=online&&!busy&&!pending&&!storageProblem&&pendingReady&&!unavailableSession;
   const run=async(fn:()=>Promise<void>)=>{if(inFlight.current||busy){setStatus('Another request is in progress. Try again.');return;}inFlight.current=true;setBusy(true);try{await fn();}catch(e){fail(e);}finally{inFlight.current=false;if(active.current)setBusy(false);}};
-  function clearPending(){try{localStorage.removeItem(storageKey);setPending(null);setStorageProblem(false);}catch{setStorageProblem(true);setStatus('Command state could not be cleared. Editing blocked.');}}
+  function clearPending(expected?:Command){try{if(expected){const raw=localStorage.getItem(storageKey);if(raw!==null&&JSON.parse(raw)?.commandId!==expected.commandId)throw Error('Pending command changed in another tab');}localStorage.removeItem(storageKey);setPending(null);setStorageProblem(false);}catch{setStorageProblem(true);setStatus('Command state could not be cleared. Editing blocked.');}}
   async function send(c:Command){
-    try{const receipt=await api<{commandId:string;committed:boolean}>(base+'/commands','POST',c);if(receipt.commandId!==c.commandId||receipt.committed!==true)throw Error('Commit unconfirmed');clearPending();setStatus('Command committed.');}
+    try{const receipt=await api<{commandId:string;committed:boolean}>(base+'/commands','POST',c);if(receipt.commandId!==c.commandId||receipt.committed!==true)throw Error('Commit unconfirmed');clearPending(c);setStatus(v=>v.includes('Editing blocked.')?v:'Command committed.');}
     catch(e){if(e instanceof ApiError&&[400,403,409,413,415].includes(e.status)){setStatus('Rejected: '+e.message+' — discard pending command and resolve against refreshed state.');try{apply(await api<Snapshot>(base));}catch(err){fail(err);}return;}fail(e);return;}
     try{apply(await api<Snapshot>(base));}catch(e){fail(e);}
   }
   function submit(kind:Command['kind'],operation:Command['operation'],payload:unknown,old?:SharedObject){
-    if(!canEdit||inFlight.current)return;
-    const c:Command={commandId:crypto.randomUUID(),objectId:old?.id??crypto.randomUUID(),expectedRevision:old?.revision??0,kind,operation,observedAt:operation==='delete'?null:kind==='sector'?(old?.observedAt??null):Date.now(),payload};
+    if(!canEdit||inFlight.current){setStatus('Editing is temporarily unavailable. Try again after the current request.');return;}
+    const c:Command={commandId:crypto.randomUUID(),objectId:old?.id??crypto.randomUUID(),expectedRevision:old?.revision??0,kind,operation,observedAt:operation==='delete'?null:kind==='sector'?(old?.observedAt??null):operation==='update'?(old?.observedAt??null):Date.now(),payload};
     try{if(localStorage.getItem(storageKey)!==null)throw Error('A pending command already exists in this browser. Reload to recover it.');localStorage.setItem(storageKey,JSON.stringify(c));setPending(c);}catch(e){setStorageProblem(true);setStatus(errorText(e));return;}
     setPin(null);setSelected(null);if(kind==='message')setMessage('');void run(()=>send(c));
   }
