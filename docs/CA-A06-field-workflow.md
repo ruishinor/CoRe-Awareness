@@ -17,3 +17,6 @@ Physical Android/iOS device checks in bright sun, pinch zoom and increased brows
 
 ## Reconciliation
 CA-A04 merged during CA-A06 development. The branch incorporates its exact server, shared UI, tests and feature gate from d72a606; map selection now opens the appropriate existing local or shared record panel directly. Shared-mode read-only, no-basemap default and separate local/manual position controls are preserved. Shared record actions remain revision-checked by CA-A04; local resolution/recovery is not presented as a shared operation. Combined CI must be checked before merge.
+
+## CA-A05 reconciliation
+CA-A05 merged at cf31acc during final review. Preserve its offline shell, bounded pilot, coverage status, shared-mode privacy, removal and cache repair. Local header now separately reports application preparation, map source and communications; the field help reflects bounded coverage. Combined CI includes offline, local field and shared pilot scenarios. Real package acquisition is not repeated here; CA-A05 retains its source artifact and provenance.

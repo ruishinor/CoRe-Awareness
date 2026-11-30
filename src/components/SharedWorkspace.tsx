@@ -1,5 +1,7 @@
 import React,{useEffect,useState,useRef,useMemo,useCallback} from 'react';
 import {TacticalMap} from './TacticalMap';
+import {useOffline} from '../domain/useOffline';
+import {OfflineCoveragePanel} from './OfflineCoveragePanel';
 import {unavailable,observation} from '../domain/workspace';
 import type {MapMarker,MarkerType,OperationalSector,ChatMessage} from '../types/cop';
 
@@ -55,6 +57,8 @@ export function SharedWorkspace(){
 }
 
 function SessionView({actor,id,onExit}:{actor:Actor;id:string;onExit:()=>void}){
+  const geography=useOffline();
+  const [geographyOpen,setGeographyOpen]=useState(false);
   const base='/sessions/'+id,storageKey='core-awareness.shared.pending.v1.'+actor.id+'.'+id;
   const [snap,setSnap]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[unavailableSession,setUnavailable]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState('Checking session…');
   const [pending,setPending]=useState<Command|null>(null),[storageProblem,setStorageProblem]=useState(false),[pendingReady,setPendingReady]=useState(false);
@@ -68,7 +72,7 @@ function SessionView({actor,id,onExit}:{actor:Actor;id:string;onExit:()=>void}){
   const poll=useCallback(async()=>{if(inFlight.current)return;inFlight.current=true;try{apply(await api<Snapshot>(base));}catch(e){fail(e);}finally{inFlight.current=false;}},[base,actor.id]);
   useEffect(()=>{void poll();const t=setInterval(()=>{setClock(Date.now());void poll();},3000);return()=>clearInterval(t);},[poll]);
   const coordinator=snap?.role==='coordinator';
-  const canEdit=online&&!busy&&!pending&&!storageProblem&&pendingReady&&!unavailableSession;
+  const canEdit=online&&geography.online&&!busy&&!pending&&!storageProblem&&pendingReady&&!unavailableSession;
   const run=async(fn:()=>Promise<void>)=>{if(inFlight.current||busy){setStatus('Another request is in progress. Try again.');return;}inFlight.current=true;setBusy(true);try{await fn();}catch(e){fail(e);}finally{inFlight.current=false;if(active.current)setBusy(false);}};
   function clearPending(expected?:Command){try{if(expected){const raw=localStorage.getItem(storageKey);if(raw!==null&&JSON.parse(raw)?.commandId!==expected.commandId)throw Error('Pending command changed in another tab');}localStorage.removeItem(storageKey);setPending(null);setStorageProblem(false);}catch{setStorageProblem(true);setStatus('Command state could not be cleared. Editing blocked.');}}
   async function send(c:Command){
@@ -96,13 +100,13 @@ function SessionView({actor,id,onExit}:{actor:Actor;id:string;onExit:()=>void}){
   return <main className="h-dvh flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden">
     <header className="shrink-0 p-3 space-y-1 border-b border-zinc-700"><div className="flex flex-wrap justify-between gap-2"><strong>{snap?.session.title??'Shared session'}</strong><button className={button} disabled={busy} onClick={onExit}>Session list</button></div>
       <div className="text-xs">{unavailableSession?'Access unavailable':online?'Connected · revision '+snap?.session.revision:'Disconnected / checking · last view only'} · {snap?.role??'unverified role'} · {actor.name}</div>
-      <div role="status" className="text-xs text-amber-300">{status}</div><div className="text-xs text-zinc-400">Synthetic pilot · no emergency dispatch. {tiles?'External OpenStreetMap tiles disclose viewed area.':'External tiles off.'}</div>
+      <div role="status" className="text-xs text-amber-300">{status}</div><div className="text-xs text-zinc-400">Synthetic pilot · no emergency dispatch. {tiles&&geography.online&&!geography.localMap?'External OpenStreetMap tiles disclose viewed area.':'External tiles off.'} · {geography.stored?'Saved geography available':'No saved geography'} · Shared edits require connection.</div>
       {(pending||storageProblem)&&<div className="flex flex-wrap gap-2 items-center"><span className="text-xs">Pending command / storage issue. New edits blocked.</span>{pending&&<button className={button} disabled={!online||busy} onClick={()=>void run(()=>send(pending))}>Retry same command</button>}<button className={button} disabled={busy} onClick={()=>{if(window.confirm('Discard local pending record? A previously committed server change will not be undone.'))clearPending();}}>Discard pending record</button></div>}
     </header>
     <div className="min-h-0 flex-1 flex flex-col md:flex-row">
-      <div className="relative isolate flex-1 min-h-40"><TacticalMap demo={false} sharedMode readOnly={!canEdit} allowDelete={!!coordinator} sharedLocations={locations} showTiles={tiles} userLocation={unavailable} locationStatus="unavailable" peers={[]} markers={markers} sectors={sectors} activeRoute={null} tileMode="osm" isSosActive={false} onManualPosition={noop} onMapCenterPlacement={(lat,lng)=>{if(canEdit){setPin({lat,lng});setSelected(null);setRemarks('');setPanel(true);}}} onSelectMarker={m=>selectObject(m.id)} onSelectSector={s=>selectObject(s.id)} onDeleteMarker={remove} onRouteToMarker={noop}/></div>
+      <div className="relative isolate flex-1 min-h-40"><TacticalMap demo={false} sharedMode readOnly={!canEdit} allowDelete={!!coordinator} sharedLocations={locations} showTiles={tiles&&geography.online&&!geography.localMap} localMap={geography.localMap||!geography.online} offlinePackage={geography.stored?.data??null} userLocation={unavailable} locationStatus="unavailable" peers={[]} markers={markers} sectors={sectors} activeRoute={null} tileMode="osm" isSosActive={false} onManualPosition={noop} onMapCenterPlacement={(lat,lng)=>{if(canEdit){setPin({lat,lng});setSelected(null);setRemarks('');setPanel(true);}}} onSelectMarker={m=>selectObject(m.id)} onSelectSector={s=>selectObject(s.id)} onDeleteMarker={remove} onRouteToMarker={noop}/></div>
       <aside className="shrink-0 border-t md:border-t-0 md:border-l border-zinc-700 md:w-80 max-h-[48dvh] md:max-h-full overflow-auto p-3 space-y-3">
-        <div className="flex justify-between gap-2"><button className={button} onClick={()=>setPanel(v=>!v)}>{panel?'Hide controls':'Show controls'}</button><button className={button} onClick={()=>setTiles(v=>!v)}>{tiles?'Hide basemap':'Show external basemap'}</button></div>
+        <div className="flex justify-between gap-2"><button className={button} onClick={()=>setPanel(v=>!v)}>{panel?'Hide controls':'Show controls'}</button><button className={button} onClick={()=>{geography.setLocalMap(false);setTiles(v=>!v);}}>{tiles?'Hide basemap':'Show external basemap'}</button></div><div className="flex gap-2"><button className={button} onClick={()=>{geography.setLocalMap(true);setTiles(false);}}>Use saved geography</button><button className={button} onClick={()=>setGeographyOpen(v=>!v)}>Offline geography</button></div>{geographyOpen&&<OfflineCoveragePanel offline={geography} sharedMode/>}
         {panel&&snap&&!unavailableSession&&<>
           <div className="space-y-2"><h2 className="font-semibold">Location sharing</h2><p className="text-xs">{ownLocation?'Current fix visible to members.':'No current shared fix.'} Explicit one-time fix, expires after 60 seconds; no background tracking.</p><button className={button} disabled={!canEdit||!navigator.geolocation} onClick={share}>Share current position once</button> <button className={button} disabled={busy} onClick={revoke}>Revoke position</button></div>
           {pin&&<form className="space-y-2 border-t border-zinc-700 pt-2" onSubmit={e=>{e.preventDefault();submit('marker','create',{type,latitude:pin.lat,longitude:pin.lng,remarks,priority:'ROUTINE'});}}><h2 className="font-semibold">New marker at selected pin</h2><label>Type<select className={input} value={type} onChange={e=>setType(e.target.value as MarkerType)}>{markerTypes.map(t=><option key={t}>{t}</option>)}</select></label><label>Remarks<input className={input} value={remarks} onChange={e=>setRemarks(e.target.value)} required maxLength={2000}/></label><button className={primary} disabled={!canEdit}>Submit marker</button> <button type="button" className={button} onClick={()=>setPin(null)}>Cancel</button></form>}

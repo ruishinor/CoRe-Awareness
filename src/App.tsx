@@ -40,6 +40,7 @@ import { AndroidCodeModal } from './components/AndroidCodeModal';
 import { FieldPanel } from './components/FieldPanel';
 import { ModalBoundary } from './components/ModalBoundary';
 
+import { useOffline } from './domain/useOffline';
 import { useWorkspace } from './domain/useWorkspace';
 import { ACTOR, newId, observation, change, unavailable, locationStatus, type LocationState } from './domain/workspace';
 
@@ -55,6 +56,7 @@ export default function App(){
 }
 
 function LocalWorkspace() {
+  const offline=useOffline();
   const {workspace,error,commit,restore,reset,recoveryRaw}=useWorkspace();
   const [demo,setDemo]=useState(false);
   const [devicePosition,setDevicePosition]=useState<LocationState>(unavailable);
@@ -293,6 +295,7 @@ function LocalWorkspace() {
         isSosActive={isSosActive}
         tileMode={tileMode}
         onTileModeChange={setTileMode}
+        offline={offline}
         workspaceId={workspace.id}
         observedAt={userLocation.observedAt}
         now={now}
@@ -322,6 +325,8 @@ function LocalWorkspace() {
           sectors={sectors}
           activeRoute={activeRoute}
           tileMode={tileMode}
+          localMap={offline.localMap}
+          offlinePackage={offline.stored?.data??null}
           isSosActive={isSosActive}
           centerTrigger={centerTrigger}
           onMapCenterPlacement={handleMapCenterPlacement}
@@ -435,6 +440,7 @@ function LocalWorkspace() {
           onReset={()=>resetLocal(false)}
           onDelete={()=>resetLocal(true)}
           recoveryRaw={recoveryRaw}
+          offline={offline}
         />
         </ModalBoundary>
       )}

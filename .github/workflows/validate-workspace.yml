@@ -2,9 +2,10 @@ name: Validate local workspace
 on:
   pull_request:
   push:
-    branches: [main, ca-a03-local-workspace, 'ca-a04-*']
+    branches: [main, ca-a03-local-workspace, 'ca-a04-*', 'ca-a05-*']
 permissions:
   contents: read
+  actions: read
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -12,10 +13,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bun test tests/local-workspace.test.js tests/map-integrity.test.js
+      - run: bun test tests/local-workspace.test.js tests/map-integrity.test.js tests/offline-geography.test.js tests/shared-sessions.test.js
       - run: bun run lint
       - run: bun run build
+      - name: Recover previously acquired real pilot
+        if: github.event_name == 'pull_request' && github.head_ref == 'ca-a05-offline'
+        uses: actions/download-artifact@v4
+        with:
+          name: oslo-north-pilot-odbl
+          path: ${{ runner.temp }}/ca-real-pilot
+          run-id: 46342612282
+          github-token: ${{ github.token }}
+      - name: Record acquired package digest
+        if: github.event_name == 'pull_request' && github.head_ref == 'ca-a05-offline'
+        run: sha256sum "$RUNNER_TEMP/ca-real-pilot/oslo-north-pilot.json"
       - name: Bounded isolated browser scenario
+        env:
+          CA_ACQUIRE_PILOT: ${{ github.event_name == 'pull_request' && github.head_ref == 'ca-a05-offline' }}
         run: |
           npm install --prefix "$RUNNER_TEMP/core-awareness-browser" --no-save --package-lock=false playwright@1.51.1
           bun run preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/core-awareness-preview.log" 2>&1 &
@@ -27,15 +41,11 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:4173/ >/dev/null
           NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/workspace-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/offline-browser.cjs
           FIELD_SCREENSHOTS="$RUNNER_TEMP/field-screenshots" NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/field-workflow-browser.cjs
-      - name: Retain field scenario captures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: field-workflow-captures
-          path: ${{ runner.temp }}/field-screenshots
-          if-no-files-found: ignore
-
+          if [ "$CA_ACQUIRE_PILOT" = "true" ]; then
+            CA_REAL_PILOT="$RUNNER_TEMP/ca-real-pilot/oslo-north-pilot.json" NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/offline-browser.cjs
+          fi
       - name: Isolated shared pilot browser scenario
         run: |
           export CORE_SHARED_ENABLED=1 CORE_SHARED_ENROLLMENT_KEY=synthetic-enrollment-key-only-for-test-123 CORE_SHARED_PORT=4174
@@ -50,3 +60,11 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:4174/api/shared/config >/dev/null
           NODE_PATH="$RUNNER_TEMP/core-awareness-browser/node_modules" node tests/shared-browser.cjs
+
+      - name: Retain field scenario captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: field-workflow-captures
+          path: ${{ runner.temp }}/field-screenshots
+          if-no-files-found: ignore

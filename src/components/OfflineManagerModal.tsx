@@ -1,4 +1,6 @@
 import React,{useState} from 'react';
+import {OfflineCoveragePanel} from './OfflineCoveragePanel';
+import type {OfflineState} from '../domain/useOffline';
 import { MAX_BACKUP_BYTES } from '../domain/workspace';
 interface Props {
   onClose:()=>void;
@@ -10,8 +12,9 @@ interface Props {
   onReset:()=>void;
   onDelete:()=>void;
   recoveryRaw:string|null;
+  offline:OfflineState;
 }
-export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,demo,onExportWorkspace,onRestoreWorkspace,onReset,onDelete,recoveryRaw}:Props) {
+export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,demo,onExportWorkspace,onRestoreWorkspace,onReset,onDelete,recoveryRaw,offline}:Props) {
   const [status,setStatus]=useState('');
   async function importFile(e:React.ChangeEvent<HTMLInputElement>,backup:boolean) {
     const file=e.target.files?.[0];e.target.value='';
@@ -30,7 +33,8 @@ export function OfflineManagerModal({onClose,onImportCustomGeoJson,onExportCop,d
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
     <section aria-label="Workspace and map files" className="w-full max-w-lg max-h-[85vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-5 space-y-4">
       <h2 className="font-bold text-lg">Workspace and map files</h2>
-      <p className="text-sm text-amber-300">Single browser/device only. No transmission, offline basemap guarantee, or encryption at rest. Export a backup before clearing browser data.</p>
+      <p className="text-sm text-amber-300">Single browser/device only. No transmission or encryption at rest. Export a backup before clearing browser data.</p>
+      <OfflineCoveragePanel offline={offline}/>
       {demo?<p className="text-sm">Fictional demo is read only. Switch to local workspace to edit or restore.</p>:<>
         <label className="block text-sm">Import GeoJSON map features (adds new objects)<input className="block mt-2 w-full text-xs" type="file" accept=".geojson,.json" onChange={e=>void importFile(e,false)}/></label>
         <p className="text-xs text-zinc-400">Simple polygons and classified points. Map interchange assigns new IDs and is not a complete workspace backup. Restore accepts older local backups and local handovers; it does not join a shared session.</p>
