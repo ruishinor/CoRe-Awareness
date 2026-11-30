@@ -31,7 +31,7 @@ test('portable import preserves IDs, separates provenance, prevents duplicates a
  const repeated=applyPackage(imported,p,'add',true,400);assert.deepEqual(repeated,imported);
  const conflicting={...initial,contacts:[{...contact,name:'Different person'}]};
  const before=JSON.stringify(conflicting);assert.throws(()=>applyPackage(conflicting,p,'add',true),/Contact ID conflicts/);assert.equal(JSON.stringify(conflicting),before);
- assert.throws(()=>parsePackage({...p,version:2}));
+ assert.equal(p.version,1);assert.throws(()=>parsePackage({...p,version:99}));
  assert.throws(()=>parsePackage({...p,records:{...p.records,contacts:[]}}),/contact reference/);
  assert.throws(()=>parsePackage({...p,view:{...view,zoom:99}}));
  assert.throws(()=>parsePackage({...p,records:{...p.records,areas:[{...a,areaKm2:999}]}}));
@@ -86,6 +86,7 @@ test('attached service snapshots preserve record provenance; redaction excludes 
  const w={...emptyWorkspace(),markers:[m],areas:[{...a,serviceAttachments:[link]}]};
  const select={...selection,includeView:false,includeNotes:true,includeMetadata:true};
  const full=makePackage(w,select,null,'selection',300);
+ assert.equal(full.version,2);assert.throws(()=>parsePackage({...full,version:1}));
  assert.deepEqual(full.records.markers[0].serviceAttachments,[link]);
  assert.deepEqual(full.records.areas[0].serviceAttachments,[link]);
  assert.equal(full.records.markers[0].observation.source,'manual');

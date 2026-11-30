@@ -91,6 +91,13 @@ export function publicServiceReference(value:unknown):string|undefined{
  }catch{return undefined;}
 }
 
+export function qualifiedServiceIdentity(value:unknown,sourceId:unknown):string|undefined{
+ const url=publicServiceReference(value);if(!url)return undefined;
+ const s=sources.find(s=>s.access==='manual incorporation'&&s.id===sourceId&&new URL(s.url).origin===new URL(url).origin);
+ const exact=sources.find(s=>s.access==='manual incorporation'&&new URL(s.url).href===url);
+ return s&&(!exact||exact.id===s.id)?s.id:undefined;
+}
+
 // Metadata-redacted exports must not expose an arbitrary same-origin path.
 export function directoryServiceReference(value:unknown,sourceId?:unknown):string|undefined{
  const url=publicServiceReference(value);if(!url)return undefined;
@@ -117,7 +124,7 @@ export function parseServiceAttachments(value:unknown):ServiceAttachment[]|undef
     report.sourceId!==source.id||typeof report.title!=='string'||typeof report.summary!=='string'||typeof report.originalUrl!=='string'||typeof report.status!=='string'||
     report.publicationAt!==null||report.observationAt!==null||report.retrievalAt!==null||report.geometry!==null||report.precision!=='not supplied'||report.origin!=='user transcription')throw Error('Invalid manual report attachment.');
   const normalized=manualReport(source,report.title,report.summary,report.status as ReportStatus,report.originalUrl);
-  if(Object.keys(report).some(k=>!(k in normalized)))throw Error('Unsupported attachment report field.');
+  if(Object.keys(report).some(k=>!Object.prototype.hasOwnProperty.call(normalized,k)))throw Error('Unsupported attachment report field.');
   return {id:row.id,sourceId:source.id,report:normalized,recordedAt:row.recordedAt};
  });
 }

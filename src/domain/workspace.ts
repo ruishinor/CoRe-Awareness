@@ -5,7 +5,7 @@ import { isMapLatLng, normalizeSectorRing, sectorAreaKm2, toGeoPosition } from '
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 // Retain the original storage slot so an older client fails closed instead of opening an empty workspace.
 export const STORAGE_KEY = 'core-awareness.workspace.v1';
-export const WORKSPACE_SCHEMA_VERSION = 5 as const;
+export const WORKSPACE_SCHEMA_VERSION = 6 as const;
 export const STALE_AFTER_MS = 60_000;
 export const newId = () => crypto.randomUUID();
 export const ACTOR = 'ALPHA-1 (local)';
@@ -78,10 +78,10 @@ function message(x:unknown) {const m=obj(x);check(id(m.id)&&id(m.senderUid)&&str
 function collection(x:unknown, validate:(v:unknown)=>void) {check(Array.isArray(x),'Expected collection');const ids=new Set<unknown>();for(const v of x){validate(v);const key=obj(v).id;check(!ids.has(key),'Duplicate ID');ids.add(key);}}
 export function validateView(raw:unknown):MapView{const v=obj(raw);check(coords(v.lat,v.lng)&&num(v.zoom)&&Number.isInteger(v.zoom)&&v.zoom>=0&&v.zoom<=19&&one(v.basemap,['dark','osm','topo']),'Invalid map view');return {lat:v.lat as number,lng:v.lng as number,zoom:v.zoom as number,basemap:v.basemap as MapView['basemap']};}
 export function validateWorkspace(raw:unknown): Workspace {
-  const w=obj(raw);check((w.schemaVersion===1||w.schemaVersion===2||w.schemaVersion===3||w.schemaVersion===4||w.schemaVersion===WORKSPACE_SCHEMA_VERSION)&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
-  const contacts=(w.schemaVersion===3||w.schemaVersion===4||w.schemaVersion===5)?w.contacts:[];
-  const areas=(w.schemaVersion===4||w.schemaVersion===5)?w.areas:[];
-  const view=w.schemaVersion===5?w.view:null;
+  const w=obj(raw);check((w.schemaVersion===1||w.schemaVersion===2||w.schemaVersion===3||w.schemaVersion===4||w.schemaVersion===5||w.schemaVersion===WORKSPACE_SCHEMA_VERSION)&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
+  const contacts=(w.schemaVersion===3||w.schemaVersion===4||w.schemaVersion===5||w.schemaVersion===6)?w.contacts:[];
+  const areas=(w.schemaVersion===4||w.schemaVersion===5||w.schemaVersion===6)?w.areas:[];
+  const view=(w.schemaVersion===5||w.schemaVersion===6)?w.view:null;
   if(view!==null)validateView(view);
   collection(areas,area);
   collection(contacts,contact);

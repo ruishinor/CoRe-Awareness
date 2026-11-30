@@ -1,11 +1,11 @@
-import {publicServiceReference,directoryServiceReference,copyServiceAttachments} from './serviceAwareness';
+import {publicServiceReference,directoryServiceReference,copyServiceAttachments,qualifiedServiceIdentity} from './serviceAwareness';
 import type {MapMarker,OperationalSector,GeographicArea,Contact,ObservationMeta,MapView} from '../types/cop';
 import {MAX_BACKUP_BYTES,emptyWorkspace,validateWorkspace,validateView,observation,change,type Workspace,type Observed} from './workspace';
 export type ContactMode='none'|'associated'|'manual'|'all';
 export type PackageSelection={markerIds:string[];sectorIds:string[];areaIds:string[];contactMode:ContactMode;contactIds:string[];includeNotes:boolean;includeMetadata:boolean;includeView:boolean};
 export type LayerPreference={id:string;visible:boolean;fillOpacity:number};
 export type PortableRecords={markers:Observed<MapMarker>[];sectors:Observed<OperationalSector>[];areas:GeographicArea[];contacts:Contact[]};
-export type PortablePackage={kind:'core-awareness-package';version:1;mode:'selection'|'view';exportedAt:string;records:PortableRecords;view:MapView|null;layers:LayerPreference[]};
+export type PortablePackage={kind:'core-awareness-package';version:1|2;mode:'selection'|'view';exportedAt:string;records:PortableRecords;view:MapView|null;layers:LayerPreference[]};
 const emptyRecords=():PortableRecords=>({markers:[],sectors:[],areas:[],contacts:[]});
 const fail=(message:string):never=>{throw Error(message);};
 const object=(v:unknown):Record<string,unknown>=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:fail('Expected package object.');
@@ -14,8 +14,8 @@ const array=(v:unknown):unknown[]=>Array.isArray(v)?v:fail('Expected package rec
 const bounded=(raw:unknown)=>{if(new TextEncoder().encode(JSON.stringify(raw)).byteLength>MAX_BACKUP_BYTES)fail('Package exceeds the 5 MB limit.');};
 const attribution=(m:ObservationMeta)=>m.reference?.startsWith('© Kartverket')?m.reference:directoryServiceReference(m.reference,m.serviceSourceId);
 function copyMeta(m:ObservationMeta,include:boolean,at:number):ObservationMeta{
- const publicRef=directoryServiceReference(m.reference,m.serviceSourceId);
- const serviceIdentity=publicRef&&m.serviceSourceId?{serviceSourceId:m.serviceSourceId}:{};
+ const qualified=qualifiedServiceIdentity(m.reference,m.serviceSourceId);
+ const serviceIdentity=qualified?{serviceSourceId:qualified}:{};
  return include?{creator:m.creator,source:m.source,observedAt:m.observedAt,modifiedAt:m.modifiedAt,uncertainty:'unverified',reference:m.reference,...serviceIdentity}:{creator:'Exported record',source:'import',observedAt:null,modifiedAt:at,uncertainty:'unverified',reference:attribution(m),...serviceIdentity};
 }
 function copyMarker(m:Observed<MapMarker>,contactIds:Set<string>,notes:boolean,meta:boolean,at:number):Observed<MapMarker>{
@@ -28,6 +28,9 @@ function copyArea(a:GeographicArea,notes:boolean,meta:boolean,at:number):Geograp
  return {id:a.id,name:a.name,purpose:a.purpose,coordinates:a.coordinates.map(p=>[...p]),areaKm2:a.areaKm2,color:a.color,fillOpacity:a.fillOpacity,visible:a.visible,notes:notes?a.notes:'',...(a.serviceAttachments?{serviceAttachments:copyServiceAttachments(a.serviceAttachments,notes,meta)}:{}),observation:copyMeta(a.observation,meta,at)};
 }
 function copyContact(c:Contact,notes:boolean):Contact{return {id:c.id,name:c.name,role:c.role,phone:c.phone,email:c.email,notes:notes?c.notes:''};}
+function packageVersion(records:PortableRecords):1|2{
+ return [...records.markers,...records.areas,...records.sectors].some(r=>r.observation.serviceSourceId||('serviceAttachments' in r&&r.serviceAttachments?.length))?2:1;
+}
 export function makePackage(w:Workspace,selection:PackageSelection,view:MapView|null,mode:'selection'|'view',at=Date.now()):PortablePackage{
  const currentView=selection.includeView||mode==='view'?view:null;
  if(mode==='view'&&!currentView)fail('No current map view available.');
@@ -38,12 +41,12 @@ export function makePackage(w:Workspace,selection:PackageSelection,view:MapView|
  const areas=mode==='selection'?w.areas.filter(a=>selection.areaIds.includes(a.id)):[];
  const records:PortableRecords=mode==='view'?emptyRecords():{markers:chosen.map(m=>copyMarker(m,ids,selection.includeNotes,selection.includeMetadata,at)),sectors:w.sectors.filter(s=>selection.sectorIds.includes(s.id)).map(s=>copySector(s,selection.includeNotes,selection.includeMetadata,at)),areas:areas.map(a=>copyArea(a,selection.includeNotes,selection.includeMetadata,at)),contacts};
  const layers=currentView?(mode==='view'?w.areas:areas).map(a=>({id:a.id,visible:a.visible,fillOpacity:a.fillOpacity})):[];
- return parsePackage({kind:'core-awareness-package',version:1,mode,exportedAt:new Date(at).toISOString(),records,view:currentView,layers});
+ return parsePackage({kind:'core-awareness-package',version:packageVersion(records),mode,exportedAt:new Date(at).toISOString(),records,view:currentView,layers});
 }
 export function parsePackage(raw:unknown):PortablePackage{
  bounded(raw);
  const p=object(raw);keys(p,['kind','version','mode','exportedAt','records','view','layers']);
- if(p.kind!=='core-awareness-package'||p.version!==1||(p.mode!=='selection'&&p.mode!=='view')||typeof p.exportedAt!=='string'||!Number.isFinite(Date.parse(p.exportedAt)))fail('Unsupported package format or timestamp.');
+ if(p.kind!=='core-awareness-package'||(p.version!==1&&p.version!==2)||(p.mode!=='selection'&&p.mode!=='view')||typeof p.exportedAt!=='string'||!Number.isFinite(Date.parse(p.exportedAt)))fail('Unsupported package format or timestamp.');
  const records=object(p.records);keys(records,['markers','sectors','areas','contacts']);
  const markers=array(records.markers),sectors=array(records.sectors),areas=array(records.areas),contacts=array(records.contacts);
  if(markers.length+sectors.length+areas.length+contacts.length>500)fail('Package exceeds 500 records.');
@@ -57,7 +60,8 @@ export function parsePackage(raw:unknown):PortablePackage{
  // Reuse canonical record and reference validation before allowlisting fields.
  const validated=validateWorkspace({...emptyWorkspace(),id:'portable-validation',markers,sectors,areas,contacts,view});
  const ids=new Set(validated.contacts.map(c=>c.id)),at=Date.parse(p.exportedAt as string);
- return {kind:'core-awareness-package',version:1,mode:p.mode as PortablePackage['mode'],exportedAt:p.exportedAt as string,records:{markers:validated.markers.map(m=>copyMarker(m,ids,true,true,at)),sectors:validated.sectors.map(s=>copySector(s,true,true,at)),areas:validated.areas.map(a=>copyArea(a,true,true,at)),contacts:validated.contacts.map(c=>copyContact(c,true))},view,layers:layerPrefs};
+ if(p.version===1&&packageVersion(validated)===2)fail('Service-linked records require package version 2.');
+ return {kind:'core-awareness-package',version:p.version as 1|2,mode:p.mode as PortablePackage['mode'],exportedAt:p.exportedAt as string,records:{markers:validated.markers.map(m=>copyMarker(m,ids,true,true,at)),sectors:validated.sectors.map(s=>copySector(s,true,true,at)),areas:validated.areas.map(a=>copyArea(a,true,true,at)),contacts:validated.contacts.map(c=>copyContact(c,true))},view,layers:layerPrefs};
 }
 export function packageSummary(current:Workspace,p:PortablePackage){
  const count=(a:{id:string}[],b:{id:string}[])=>a.filter(x=>b.some(y=>y.id===x.id)).length;
@@ -73,7 +77,7 @@ export function applyPackage(current:Workspace,input:unknown,mode:'add'|'replace
  if(mode!=='view')for(const c of records.contacts){const existing=existingContacts.get(c.id);if(existing&&JSON.stringify(copyContact(existing,true))!==JSON.stringify(c))fail('Contact ID conflicts with an existing contact. No records were imported.');}
  const reattribute=<T extends {observation:ObservationMeta}>(v:T):T=>{
    const m=v.observation,ref=publicServiceReference(m.reference)??[attribution(m),'Portable package '+p.exportedAt+' · original source '+m.source,m.reference&&!attribution(m)?m.reference:undefined].filter(Boolean).join(' · ');
-   return {...v,observation:{...observation('import',m.observedAt,at,m.creator,ref),...(directoryServiceReference(m.reference,m.serviceSourceId)&&m.serviceSourceId?{serviceSourceId:m.serviceSourceId}:{})}};
+   return {...v,observation:{...observation('import',m.observedAt,at,m.creator,ref),...(qualifiedServiceIdentity(m.reference,m.serviceSourceId)?{serviceSourceId:m.serviceSourceId}:{})}};
  };
  const novel=<T extends {id:string;observation:ObservationMeta}>(incoming:T[],old:T[])=>incoming.filter(v=>!old.some(x=>x.id===v.id)).map(reattribute);
  const markers=mode==='view'?[]:novel(records.markers,base.markers),sectors=mode==='view'?[]:novel(records.sectors,base.sectors),areas=mode==='view'?[]:novel(records.areas,base.areas),contacts=mode==='view'?[]:records.contacts.filter(c=>!existingContacts.has(c.id));

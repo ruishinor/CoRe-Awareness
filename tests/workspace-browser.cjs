@@ -50,7 +50,7 @@ async function capture(page,name){if(!process.env.RUNNER_TEMP&&!process.env.FIEL
     await click(page,'Save local marker');
     const first=await snapshot(page);
     assert.equal(first.markers.length,1);
-    assert.equal(first.schemaVersion,5);assert.deepEqual(first.markers[0].supportingPurposes,['WATER']);assert.equal(first.markers[0].priority,'ROUTINE');assert.deepEqual(first.markers[0].contactIds,[first.contacts[0].id]);assert.equal(first.markers[0].savedName,'Synthetic station');assert.deepEqual(first.markers[0].noteSuggestions,['Food supplies','Tools','Equipment']);
+    assert.equal(first.schemaVersion,6);assert.deepEqual(first.markers[0].supportingPurposes,['WATER']);assert.equal(first.markers[0].priority,'ROUTINE');assert.deepEqual(first.markers[0].contactIds,[first.contacts[0].id]);assert.equal(first.markers[0].savedName,'Synthetic station');assert.deepEqual(first.markers[0].noteSuggestions,['Food supplies','Tools','Equipment']);
     assert.equal(first.markers[0].remarks,'Food supplies, Tools, Equipment\n'+draft);
     await page.getByText('Map view',{exact:true}).click();await click(page,'Fit workspace records');await click(page,'Restore default map view');await page.getByText('Map view',{exact:true}).click();
     assert.equal(first.changes.length,1);

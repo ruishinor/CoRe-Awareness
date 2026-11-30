@@ -30,6 +30,7 @@ The canonical source includes the following local browser workflows:
 - Search saved locations locally and deliberately look up Norwegian addresses and place names online. Continuous external autocomplete is disabled by default.
 - Maintain local contacts, observation history, messages and map-view preferences.
 - Save, restore, reset or delete a local workspace. Import and export supported GeoJSON or selected workspace records, and transfer a saved map view. A complete JSON backup serves a different purpose from a selective package.
+- Look up pilot municipalities, review public service directories, save source links and manually record reports. Deliberately create a local information marker or attach a source snapshot to an existing marker or area. No live disruption feed is enabled.
 - Prepare a bounded offline map package and reopen the cached application without connectivity, subject to coverage and storage limits.
 
 A separate development-only shared-session pilot allows two or more authenticated participants to work with the same test session on a local server. It is disabled by default and has not been deployed as a public shared service.
@@ -69,11 +70,11 @@ On 30 November 2026, the [CA-A08.4 candidate checks](https://github.com/ruishino
 
 The browser scenarios include persistence, import and export, offline reopening and two separate participant profiles. These checks do not establish real-device or operational acceptance. Physical Android and iOS testing, assistive technology testing, live address-search connectivity and a controlled human coordination exercise remain outstanding.
 
-The public demo was last recorded at an earlier CA-A08.1 revision; the later source release was blocked by a deployment quota. Do not assume the demo contains every feature above.
+The last verified production baseline before this consolidated candidate was CA-A09.1, commit `41d637f`. See the release register for exact current deployment and validation evidence. Do not assume an unreleased candidate is available publicly.
 
 ## Limitations
 
-- Local browser storage and exported files are not encrypted. Use synthetic records only. Browser clearing or eviction can remove local records. One editing tab is supported; history is not tamper-proof.
+- Workspace schema 6 reads older v1–5 snapshots without silently discarding new source attachments. Portable packages containing structured service references use version 2; ordinary packages remain version 1. Saved service reports and bookmarks have their own backup and recovery workflow. Local browser storage and exported files are not encrypted. Use synthetic records only. Browser clearing or eviction can remove local records. One editing tab is supported; history is not tamper-proof.
 - Offline coverage is limited to prepared geography. The application does not provide offline raster tiles, terrain elevation, routing, arrival estimates or guaranteed storage retention.
 - Geometry supports simple single-ring polygons, not holes or complex multipolygons. GeoJSON is geographical exchange, not a complete backup.
 - File exchange is not synchronization or a delivery acknowledgement. Local alerts and messages do not dispatch help.
