@@ -1,0 +1,50 @@
+import {test} from 'bun:test';
+import assert from 'node:assert/strict';
+import {emptyWorkspace, observation, change, readWorkspace, writeWorkspace, deleteWorkspace, validateWorkspace, locationStatus, unavailable, STORAGE_KEY} from '../src/domain/workspace';
+import {parseMapGeoJson} from '../src/utils/sectorGeoJson';
+class Store {
+  raw=null;
+  fail=false;
+  getItem(k){assert.equal(k,STORAGE_KEY);return this.raw;}
+  setItem(k,v){assert.equal(k,STORAGE_KEY);if(this.fail)throw Error('quota');this.raw=v;}
+  removeItem(k){assert.equal(k,STORAGE_KEY);if(this.fail)throw Error('denied');this.raw=null;}
+}
+const meta=observation('manual',100,100);
+const marker={id:'m1',type:'WATER',latitude:59,longitude:10,createdBy:'local',timestamp:100,remarks:'water',observation:meta};
+const sector={...parseMapGeoJson({type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[[10,59],[10.01,59],[10.01,59.01],[10,59.01]]]}}]},'test','a',100).sectors[0],observation:observation('import',null,100)};
+test('initializes empty; restores objects, stable IDs, messages, provenance and audit history',()=>{
+  const storage=new Store();
+  const {workspace,raw}=readWorkspace(storage);
+  assert.equal(raw,null);assert.deepEqual(workspace.markers,[]);
+  const updated={...sector,status:'cleared',observation:{...sector.observation,modifiedAt:200}};
+  const next={...workspace,revision:1,markers:[marker],sectors:[updated],messages:[{id:'c1',senderUid:'local',callsign:'local',message:'test',timestamp:100,isEmergency:false,observation:observation('local',100,100)}],changes:[change('marker','create',null,marker,100),change('sector','import',null,sector,100),change('sector','status',sector,updated,200)],manualPosition:{lat:59,lng:10,altitude:null,accuracy:null,source:'manual',observedAt:100}};
+  const saved=writeWorkspace(storage,raw,next);
+  assert.deepEqual(readWorkspace(storage).workspace,next);
+  assert.deepEqual(validateWorkspace(JSON.parse(JSON.stringify(next))),next);
+  const deleted={...next,revision:2,markers:[],changes:[...next.changes,change('marker','delete',marker,null,300)]};
+  writeWorkspace(storage,saved,deleted);
+  assert.deepEqual(readWorkspace(storage).workspace,deleted);
+  deleteWorkspace(storage,storage.raw);assert.equal(storage.raw,null);
+  assert.deepEqual(readWorkspace(storage).workspace.markers,[]);
+});
+test('invalid data, future schema, demo, duplicate IDs and corrupt storage rejected without overwrite',()=>{
+  const w=emptyWorkspace();
+  for(const x of [{...w,schemaVersion:2},{...w,kind:'demo'},{...w,markers:[marker,marker]},{...w,markers:[{...marker,latitude:999}]},{...w,sectors:[{...sector,status:'complete'}]},{...w,markers:[{...marker,observation:undefined}]}])assert.throws(()=>validateWorkspace(x));
+  const storage=new Store();storage.raw='{broken';assert.throws(()=>readWorkspace(storage));assert.equal(storage.raw,'{broken');
+});
+test('failed writes and deletes retain original; stale writer is rejected',()=>{
+  const storage=new Store(),w=emptyWorkspace(),raw=writeWorkspace(storage,null,w);
+  storage.fail=true;
+  assert.throws(()=>writeWorkspace(storage,raw,{...w,revision:1}),/quota/);
+  assert.throws(()=>deleteWorkspace(storage,raw),/denied/);
+  assert.equal(storage.raw,raw);
+  storage.fail=false;writeWorkspace(storage,raw,{...w,revision:1});
+  assert.throws(()=>writeWorkspace(storage,raw,w),/another tab/);
+});
+test('explicit unknown, manual, demo and stale telemetry states',()=>{
+  assert.equal(locationStatus(unavailable,100),'unavailable');
+  const p={lat:59,lng:10,altitude:null,accuracy:null,source:'device',observedAt:100};
+  assert.equal(locationStatus(p,60099),'device');assert.equal(locationStatus(p,60100),'stale');
+  assert.equal(locationStatus({...p,source:'manual'},60100),'manual');
+  assert.equal(locationStatus({...p,source:'demo'},60100),'simulated');
+});
