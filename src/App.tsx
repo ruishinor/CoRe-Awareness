@@ -29,6 +29,7 @@ import { calculateDirectLine, formatCoordinates } from './utils/geoUtils';
 import { isMapLatLng, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition } from './utils/sectorGeoJson';
 import { startSosAlarm, stopSosAlarm, playRadioChirp } from './utils/audioAlert';
 import { TopStatusBar } from './components/TopStatusBar';
+import { SharedWorkspace } from './components/SharedWorkspace';
 import { TacticalMap } from './components/TacticalMap';
 import { MarkerSelectionSheet } from './components/MarkerSelectionSheet';
 import { BroadcastChatSheet } from './components/BroadcastChatSheet';
@@ -46,7 +47,12 @@ function downloadJson(data: unknown, name: string) {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
-export default function App() {
+export default function App(){
+  const shared=window.location.pathname==='/shared'&&window.location.hostname==='127.0.0.1';
+  return shared?<SharedWorkspace/>:<LocalWorkspace/>;
+}
+
+function LocalWorkspace() {
   const {workspace,error,commit,restore,reset,recoveryRaw}=useWorkspace();
   const [demo,setDemo]=useState(false);
   const [devicePosition,setDevicePosition]=useState<LocationState>(unavailable);

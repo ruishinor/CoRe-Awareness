@@ -27,4 +27,4 @@ Use Bun and the committed lockfile: `bun install --frozen-lockfile`, `bun run li
 
 ## Rights
 
-Public source visibility is not an open-source licence grant. A first-party licence decision remains with the owner. Third-party components and data retain their respective terms and notices.
+Public source visibility is not an open-source licence grant. See [first-party rights notice](LICENSE). No additional first-party usage grant is made. Third-party components and data retain their respective terms and notices.
