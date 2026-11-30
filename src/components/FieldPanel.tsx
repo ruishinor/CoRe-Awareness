@@ -22,7 +22,7 @@ function MarkerEditor({marker,p}:{marker:MapMarker;p:Props}){
  <p>{freshness(marker.observation,p.now,p.demo)}</p>
  <p>{formatCoordinates(marker.latitude,marker.longitude)}</p>
  <p>Source: {marker.observation?.source??'fictional'} · {marker.observation?.creator??marker.createdBy}</p>
- {publicServiceReference(marker.observation?.reference)&&<p>Manually incorporated public service reference; location and service status are not verified. <a className="underline" href={publicServiceReference(marker.observation?.reference)} target="_blank" rel="noopener noreferrer">Open original source</a></p>}
+ {publicServiceReference(marker.observation?.reference)&&<p>Manually incorporated service information; location and service status are not verified. The reference may be a public directory rather than the exact report. <a className="underline" href={publicServiceReference(marker.observation?.reference)} target="_blank" rel="noopener noreferrer">Open source reference</a></p>}
  <p>{marker.resolvedAt?'Resolved locally':'Open record'} · {p.demo?'Read only':'No shared acknowledgement'}</p>
  {p.demo?<p className="whitespace-pre-wrap break-words">{marker.remarks}</p>:<form className="space-y-3" onSubmit={e=>{e.preventDefault();if(summary.length<=2000&&p.onEdit(marker.id,type,summary,resolved,{...normalizedAttributes(type,attributes),noteSuggestions:suggestions,freeNotes:remarks.trim()}))p.onSelect(null);}}>
  <label className="block">Category<select className={'block w-full mt-1 '+button} value={type} onChange={e=>setType(e.target.value as MarkerType)}>{Object.entries(markerLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
