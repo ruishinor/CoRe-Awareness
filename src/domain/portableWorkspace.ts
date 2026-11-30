@@ -1,4 +1,4 @@
-import {publicServiceReference,directoryServiceReference} from './serviceAwareness';
+import {publicServiceReference,directoryServiceReference,copyServiceAttachments} from './serviceAwareness';
 import type {MapMarker,OperationalSector,GeographicArea,Contact,ObservationMeta,MapView} from '../types/cop';
 import {MAX_BACKUP_BYTES,emptyWorkspace,validateWorkspace,validateView,observation,change,type Workspace,type Observed} from './workspace';
 export type ContactMode='none'|'associated'|'manual'|'all';
@@ -19,13 +19,13 @@ function copyMeta(m:ObservationMeta,include:boolean,at:number):ObservationMeta{
  return include?{creator:m.creator,source:m.source,observedAt:m.observedAt,modifiedAt:m.modifiedAt,uncertainty:'unverified',reference:m.reference,...serviceIdentity}:{creator:'Exported record',source:'import',observedAt:null,modifiedAt:at,uncertainty:'unverified',reference:attribution(m),...serviceIdentity};
 }
 function copyMarker(m:Observed<MapMarker>,contactIds:Set<string>,notes:boolean,meta:boolean,at:number):Observed<MapMarker>{
- return {id:m.id,type:m.type,latitude:m.latitude,longitude:m.longitude,createdBy:meta?m.createdBy:'Exported record',timestamp:meta?m.timestamp:0,remarks:notes?m.remarks:'',resolvedAt:m.resolvedAt,elevationMeters:m.elevationMeters,priority:m.priority,supportingPurposes:m.supportingPurposes?.slice(),noteSuggestions:notes?m.noteSuggestions?.slice():undefined,freeNotes:notes?m.freeNotes:undefined,contactIds:m.contactIds?.filter(id=>contactIds.has(id)),savedName:m.savedName,address:m.address,referenceState:m.referenceState,observation:copyMeta(m.observation,meta,at)};
+ return {id:m.id,type:m.type,latitude:m.latitude,longitude:m.longitude,createdBy:meta?m.createdBy:'Exported record',timestamp:meta?m.timestamp:0,remarks:notes?m.remarks:'',resolvedAt:m.resolvedAt,elevationMeters:m.elevationMeters,priority:m.priority,supportingPurposes:m.supportingPurposes?.slice(),noteSuggestions:notes?m.noteSuggestions?.slice():undefined,freeNotes:notes?m.freeNotes:undefined,contactIds:m.contactIds?.filter(id=>contactIds.has(id)),savedName:m.savedName,address:m.address,referenceState:m.referenceState,...(m.serviceAttachments?{serviceAttachments:copyServiceAttachments(m.serviceAttachments,notes,meta)}:{}),observation:copyMeta(m.observation,meta,at)};
 }
 function copySector(s:Observed<OperationalSector>,notes:boolean,meta:boolean,at:number):Observed<OperationalSector>{
  return {id:s.id,name:s.name,status:s.status,coordinates:s.coordinates.map(p=>[...p]),areaKm2:s.areaKm2,assignedTeam:meta?s.assignedTeam:'Unassigned',priority:s.priority,notes:notes?s.notes:'',observation:copyMeta(s.observation,meta,at)};
 }
 function copyArea(a:GeographicArea,notes:boolean,meta:boolean,at:number):GeographicArea{
- return {id:a.id,name:a.name,purpose:a.purpose,coordinates:a.coordinates.map(p=>[...p]),areaKm2:a.areaKm2,color:a.color,fillOpacity:a.fillOpacity,visible:a.visible,notes:notes?a.notes:'',observation:copyMeta(a.observation,meta,at)};
+ return {id:a.id,name:a.name,purpose:a.purpose,coordinates:a.coordinates.map(p=>[...p]),areaKm2:a.areaKm2,color:a.color,fillOpacity:a.fillOpacity,visible:a.visible,notes:notes?a.notes:'',...(a.serviceAttachments?{serviceAttachments:copyServiceAttachments(a.serviceAttachments,notes,meta)}:{}),observation:copyMeta(a.observation,meta,at)};
 }
 function copyContact(c:Contact,notes:boolean):Contact{return {id:c.id,name:c.name,role:c.role,phone:c.phone,email:c.email,notes:notes?c.notes:''};}
 export function makePackage(w:Workspace,selection:PackageSelection,view:MapView|null,mode:'selection'|'view',at=Date.now()):PortablePackage{
