@@ -40,10 +40,10 @@ export function OfflineCoveragePanel({offline}:{offline:OfflineState}){
     <div className="flex flex-wrap gap-2">
       <button disabled={busy||!offline.online} className="bg-sky-800 disabled:opacity-50 rounded p-2" onClick={download}>Prepare pilot</button>
       {canCancel&&<button className="bg-zinc-700 rounded p-2" onClick={()=>operation.current?.abort()}>Cancel preparation</button>}
-      <button disabled={busy||!offline.stored} className="bg-red-950 disabled:opacity-50 rounded p-2" onClick={remove}>Remove coverage</button>
-      <button className="bg-zinc-700 rounded p-2" onClick={()=>{offline.setLocalMap(!offline.localMap);}}>Use {offline.localMap?'online map':'offline map'}</button>
+      <button disabled={busy||(!offline.stored&&!offline.storageError)} className="bg-red-950 disabled:opacity-50 rounded p-2" onClick={remove}>Remove coverage</button>
+      <button disabled={!offline.online&&offline.localMap} className="bg-zinc-700 disabled:opacity-50 rounded p-2" onClick={()=>{offline.setLocalMap(!offline.localMap);}}>Use {offline.localMap?'online map':'offline map'}</button>
     </div>
-    <label className="block text-xs">Import prepared pilot JSON<input disabled={busy} type="file" accept=".json" className="block mt-1" onChange={e=>{const file=e.target.files?.[0];e.target.value='';importFile(file);}}/></label>
+    <label className="block text-xs">Import prepared pilot JSON<input disabled={busy} type="file" accept=".json,application/json" className="block mt-1" onChange={e=>{const file=e.target.files?.[0];e.target.value='';importFile(file);}}/></label>
     {busy&&received>0&&<p>{received.toLocaleString()} source bytes received</p>}
     {status&&<p role="status">{status}</p>}
     <button className="underline text-xs" onClick={()=>void (async()=>{try{const granted=await navigator.storage.persist();setStatus(granted?'Browser granted persistent origin storage.':'Persistent storage not granted; browser may evict data.');}catch{setStatus('Persistent storage request unavailable.');}})()}>Request persistent browser storage</button>
