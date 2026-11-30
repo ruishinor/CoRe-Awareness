@@ -1,0 +1,32 @@
+# CA-A09 source governance — second pilot increment
+
+Reviewed 30 November 2026. Entries are linked public metadata, not fetched incident data. The 28 directory entries in serviceAwareness.ts have distinct source IDs, category, geographical association, review date and limitations. All source links require an explicit user action. No provider receives workspace coordinates from this feature. Search indexing or public HTML discovery does not verify live feed operation. IHK and Telenor were found in official search results but direct fetch failed in the research environment; their links are retained with no live-access claim. Public duty contacts checked against the linked municipal pages; Halden's page explicitly warns it may be outdated. Contacts are not copied into private workspace contacts.
+
+| Source | Interface / geography | Acquisition decision | Licence / constraints |
+|---|---|---|---|
+| Oslo, Lillestrøm, Eidfjord, Halden, Bergen | Official municipal HTML, municipal area; notice and advice pages differ | Directory / manual summaries of notices only | Automated access, redistribution, cadence and completeness not established |
+| Elvia, BKK, IHK | Official outage/works websites, regional candidates | Manual only | Structured interface permission, exact service polygons, cadence and completeness not established |
+| Telenor, Telia, ice | Official disruption sites, national links with actual service footprint unknown | Manual only | No supported public incident API verified; avoid customer-specific URLs and account data |
+| Nkom | Coverage references and periodic statistics | Directory only | Coverage is not live availability; no address data acquisition |
+| Kartverket | Administrative units REST, WFS and GeoJSON | Documented static boundary candidate | Confirm exact dataset licence, CRS and release; use local spatial joins after acquisition |
+| NVE/RME | Public area-concession information | Directory only, static concession dataset candidate | Confirm dataset metadata/licence; not service state |
+| MET | CAP XML and RSS, national/coastal warning areas; beta GeoJSON | Structured candidate, disabled | CC BY 4.0/NLOD per API licence; identifying user agent, expiry/cache headers, rate handling, backend proxy; no direct browser polling |
+| Varsom | Natural-hazard warning service and API references | Directory only pending product-specific review | Verify licence, update/cancellation semantics, access terms and geographic precision |
+| Statens vegvesen | Public traffic portal, DATEX II XML | Directory only; structured requires access registration | NLOD per catalogue; do not automate without required registration |
+| Public transport, district heating, digital services | Not yet independently qualified | Further investigation | No acquisition |
+
+Reference documentation:
+- https://kartverket.no/api-og-data/grensedata
+- https://ws.geonorge.no/kommuneinfo/v1/static/openapi_doc.json
+- https://data.norge.no/en/datasets/601a115b-c20c-3bc1-a8e9-53f9ea718230/administrative-enheter-kommuner
+- https://api.met.no/weatherapi/metalerts/2.0/documentation
+- https://api.met.no/doc/TermsOfService
+- https://api.met.no/doc/License
+- https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/deling-av-farevarsel
+- https://dataut.vegvesen.no/dataset/trafikkmeldinger
+- https://www.varsom.no/om-varsom/dette-er-varsom/
+
+No incident acquisition enabled. Last verified source-page review is not a last successful incident retrieval timestamp. No active reports is not inferred from lack of data.
+
+## Local service library
+Explicit saved-source IDs and user-transcribed reports use a separate versioned browser store, bounded to 100 reports and 400,000 characters. Original source URL, source ID and user-entered status are retained; local recorded/edited times never masquerade as provider publication, retrieval or observation time. No provider incident ID or geometry invented. Restoration and cancellation statuses are user transcriptions only. Failed and stale writes retain prior storage. Reports do not automatically create workspace markers; bookmark and report stores are intentionally excluded from workspace backup/reset and portable packages. To delete a report, use Remove report. Explicit marker creation uses the chosen map centre or saved location, not provider geometry. Marker references remain in full metadata export; metadata-redacted exports may omit them, an outstanding acceptance gap. No live report layer, automated geographic resolution or official lifecycle yet. Browser coverage is controlled synthetic validation, not verified availability of public sites.

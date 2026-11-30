@@ -9,3 +9,7 @@ Nkom, Varsom, Statens vegvesen, public transit, district heating and digital ser
 Status & tools → Services & disruptions. Select one or more pilot municipalities manually and filter by service. Open official sites explicitly. Record a report by deliberate user transcription and placement at current map centre. The resulting INFORMATION marker is an imported, unverified local record with unknown observation time, public source reference and approximate placement in notes. Existing change history and portable workspace remain in use; no schema change. No report geometry invented. No private workspace transmission.
 ## Remaining work
 Complete homepage, contacts, advisories, provider resolution, municipality boundary dataset and local spatial joins; add bookmark support, structured provenance and external incident lifecycle, layers, explicit area and attachment workflows; verify offline shell and portable exports; source-specific integration and acceptance. Manual report draft is transient, not a live report store. Browser and CI acceptance pending. Production alias at 550df965d519 before implementation; do not promote without verifying canonical compatibility.
+
+
+## Second increment
+See [source governance and local service library](CA-A09-source-governance.md). Expanded public directory, public duty contacts, saved source IDs and separately stored manual reports. Geographic selection remains manual; optional saved location can anchor deliberate marker placement. Candidate awaiting exact-revision validation.

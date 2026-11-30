@@ -88,3 +88,7 @@ The earlier production and schema-v2 statements above describe historical releas
 
 ## CA-A09 initial slice (candidate)
 See [CA-A09 services](CA-A09-services.md). Link-only pilot and deliberate approximate information-marker incorporation; no live outage acquisition. Acceptance and production correspondence pending.
+
+
+## CA-A09 pilot release — 2026-11-30
+PR #24 merged at `41d637f284cc56a81e0ecee13b6834101c823283`; exact PR run [46407115056](https://github.com/ruishinor/CoRe-Awareness/actions/runs/46407115056) passed 30 unit tests, lint/build and browser scenarios. Canonical main run [46407569049](https://github.com/ruishinor/CoRe-Awareness/actions/runs/46407569049) succeeded. Vercel alias resolved to READY deployment `dpl_GRRgmvQFTEde7TX3yzVB2y12kUWn` with matching Git SHA. This verifies deployed revision metadata, not real incident acquisition or physical field acceptance. Second increment candidate: source governance, public duty contacts and local saved report library; validation pending.
