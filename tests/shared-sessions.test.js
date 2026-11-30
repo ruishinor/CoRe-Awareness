@@ -99,6 +99,10 @@ test('bounded synthetic coordination: real isolated HTTP clients, authorization,
     await a('DELETE',base+'/members/'+B.id);
     await b('GET',base,undefined,404);
     await b('POST',base+'/commands',msg,404);
+    const rejoin=(await a('POST',base+'/invites',{},201)).invite;
+    const rejoined=await b('POST','/join',{invite:rejoin});
+    assert.notEqual(rejoined.locationVersion,before.locationVersion);
+    await b('POST',base+'/location',{...loc,observedAt:now},409);
     await a('DELETE',base);
     await a('GET',base,undefined,404);
     now+=8*86400000;
