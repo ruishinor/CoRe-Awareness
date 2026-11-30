@@ -367,6 +367,7 @@ function LocalWorkspace() {
         now={now}
         onOpenField={()=>{setSelectedMarkerId(null);setFieldOpen(true);}}
         onOpenServices={()=>setServicesOpen(true)}
+        onOpenPortable={()=>setPortableOpen(true)}
         onStopAlarm={handleToggleSos}
         onOpenOfflineManager={() => setIsOfflineOpen(true)}
         onOpenExportCop={handleExportCop}
@@ -374,7 +375,6 @@ function LocalWorkspace() {
         workspaceTools={<div className="border-t border-zinc-700 pt-2 text-sm flex flex-wrap gap-2 items-center">
         <button className="underline min-h-[44px]" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
         {!demo&&workspace.manualPosition&&<button className="underline min-h-[44px]" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
-        {!demo&&<button className="underline min-h-[44px]" onClick={()=>setPortableOpen(true)}>Portable workspaces</button>}
         {!demo&&<span>{workspace.markers.length} markers · {workspace.sectors.length} sectors · {workspace.changes.length} changes</span>}
       </div>}
       />
