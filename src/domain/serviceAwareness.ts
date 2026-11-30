@@ -99,3 +99,29 @@ export function directoryServiceReference(value:unknown,sourceId?:unknown):strin
  // Only an explicit registry identity can supply a fallback, never the arbitrary path.
  return sources.find(s=>s.access==='manual incorporation'&&s.id===sourceId&&new URL(s.url).origin===new URL(url).origin)?.url;
 }
+
+/** A local attachment is a snapshot, not a live incident or a replacement for record provenance.
+ * Redacted exchanges can carry the directory identity alone. */
+export type ServiceAttachment={id:string;sourceId:string;report?:ExternalReport;recordedAt?:number};
+export function parseServiceAttachments(value:unknown):ServiceAttachment[]|undefined{
+ if(value===undefined)return undefined;
+ if(!Array.isArray(value)||value.length>20)throw Error('Too many or invalid service attachments.');
+ const seen=new Set<string>();
+ return value.map(raw=>{
+  const row=object(raw),source=sources.find(s=>s.id===row.sourceId&&s.access==='manual incorporation');
+  if(!source||typeof row.id!=='string'||!row.id||row.id.length>100||seen.has(row.id)||Object.keys(row).some(k=>!['id','sourceId','report','recordedAt'].includes(k)))throw Error('Invalid service attachment.');
+  seen.add(row.id);
+  if(row.report===undefined&&row.recordedAt===undefined)return {id:row.id,sourceId:source.id};
+  const report=object(row.report);
+  if(typeof row.recordedAt!=='number'||!Number.isSafeInteger(row.recordedAt)||row.recordedAt<0||row.recordedAt>8.64e15||
+    report.sourceId!==source.id||typeof report.title!=='string'||typeof report.summary!=='string'||typeof report.originalUrl!=='string'||typeof report.status!=='string'||
+    report.publicationAt!==null||report.observationAt!==null||report.retrievalAt!==null||report.geometry!==null||report.precision!=='not supplied'||report.origin!=='user transcription')throw Error('Invalid manual report attachment.');
+  const normalized=manualReport(source,report.title,report.summary,report.status as ReportStatus,report.originalUrl);
+  if(Object.keys(report).some(k=>!(k in normalized)))throw Error('Unsupported attachment report field.');
+  return {id:row.id,sourceId:source.id,report:normalized,recordedAt:row.recordedAt};
+ });
+}
+export function copyServiceAttachments(value:unknown,includeNotes:boolean,includeMetadata:boolean):ServiceAttachment[]|undefined{
+ const links=parseServiceAttachments(value);
+ return includeNotes&&includeMetadata?links:links?.map(({id,sourceId})=>({id,sourceId}));
+}
