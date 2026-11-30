@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      license: {fileName: 'third-party-notices.txt'},
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
