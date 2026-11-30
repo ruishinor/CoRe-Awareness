@@ -10,8 +10,14 @@ import {
 import { formatCoordinates, escapeHtml } from '../utils/geoUtils';
 import { isMapLatLng } from '../utils/sectorGeoJson';
 
+import type { LocationState, locationStatus } from '../domain/workspace';
+import { BASE_OPERATIONAL_CENTER } from '../data/initialData';
+
 interface TacticalMapProps {
-  userLocation: { lat: number; lng: number; altitude: number | null; accuracy: number | null; source: 'demo' | 'device' };
+  userLocation: LocationState;
+  locationStatus: ReturnType<typeof locationStatus>;
+  demo: boolean;
+  onManualPosition: (lat:number,lng:number)=>void;
   peers: PeerLocation[];
   markers: MapMarker[];
   sectors: OperationalSector[];
@@ -28,6 +34,9 @@ interface TacticalMapProps {
 
 export const TacticalMap: React.FC<TacticalMapProps> = ({
   userLocation,
+  locationStatus: status,
+  demo,
+  onManualPosition,
   peers,
   markers,
   sectors,
@@ -60,7 +69,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
     const map = L.map(mapContainerRef.current, {
-      center: [userLocation.lat, userLocation.lng],
+      center: userLocation.source==='unavailable'?BASE_OPERATIONAL_CENTER:[userLocation.lat,userLocation.lng],
       zoom: 15,
       zoomControl: false,
       attributionControl: true,
@@ -120,7 +129,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
   // Handle Center Map on User trigger
   useEffect(() => {
-    if (!mapInstanceRef.current || !centerTrigger) return;
+    if (!mapInstanceRef.current || !centerTrigger || userLocation.source==='unavailable') return;
     mapInstanceRef.current.flyTo([userLocation.lat, userLocation.lng], 15, {
       duration: 0.75,
       easeLinearity: 0.25,
@@ -132,6 +141,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     if (!mapInstanceRef.current) return;
 
     const map = mapInstanceRef.current;
+    if(userLocation.source==='unavailable'){
+      userMarkerRef.current?.remove();userMarkerRef.current=null;
+      accuracyCircleRef.current?.remove();accuracyCircleRef.current=null;return;
+    }
     const userLatLng = L.latLng(userLocation.lat, userLocation.lng);
 
     // Update accuracy halo
@@ -164,7 +177,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           ●
         </div>
         <div class="absolute -bottom-5 whitespace-nowrap bg-zinc-950/90 border border-zinc-700 text-zinc-100 px-1.5 py-0.5 rounded text-[10px] font-mono shadow-sm">
-          ${userLocation.source === 'demo' ? 'DEMO ORIGIN — no fix' : 'DEVICE FIX (local)'}
+          ${status==='simulated'?'DEMO ORIGIN — no fix':status==='stale'?'STALE DEVICE FIX':status==='manual'?'MANUAL — not GPS':'DEVICE FIX (local)'}
         </div>
       </div>
     `;
@@ -182,7 +195,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       userMarkerRef.current.setLatLng(userLatLng);
       userMarkerRef.current.setIcon(userIcon);
     }
-  }, [userLocation, isSosActive]);
+  }, [userLocation, isSosActive,status]);
 
   // 1. Render Operational Sectors (GeoJSON style polygons) - only re-renders when sectors change
   useEffect(() => {
@@ -345,7 +358,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <p class="mt-2 text-zinc-300 text-xs leading-relaxed">${escapeHtml(marker.remarks || 'No remarks recorded.') }</p>
 
           <div class="mt-2 text-[10px] font-mono text-zinc-400 space-y-0.5 bg-zinc-950/60 p-1.5 rounded">
-            <div>${formatCoordinates(marker.latitude, marker.longitude)}</div>
+            <div>${formatCoordinates(marker.latitude, marker.longitude)}</div><div>${marker.observation?escapeHtml(marker.observation.source+' · '+(marker.observation.observedAt===null?'observation time unknown':new Date(marker.observation.observedAt).toISOString())+' · unverified'):'Simulated example'}</div>
 
           </div>
 
@@ -353,7 +366,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             <button data-action="measure" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-medium py-1.5 px-2 rounded text-[11px] transition-colors flex items-center justify-center gap-1">
               Measure direct line
             </button>
-            <button data-action="delete" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 py-1.5 px-2 rounded text-[11px] transition-colors">
+            <button ${demo?'disabled':''} data-action="delete" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 py-1.5 px-2 rounded text-[11px] transition-colors">
               ✕
             </button>
           </div>
@@ -384,7 +397,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       group.addLayer(m);
     });
-  }, [markers, onDeleteMarker, onRouteToMarker]);
+  }, [markers, onDeleteMarker, onRouteToMarker,demo]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
@@ -403,7 +416,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       {/* Explicit crosshair placement; this is a sibling of the Leaflet container. */}
       <div className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
-        <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg"
+        <button disabled={demo} type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg"
           onClick={() => {
             const map = mapInstanceRef.current;
             if (!map) return;
@@ -418,6 +431,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           }}>
           Place at crosshair
         </button>
+        {!demo&&<button type="button" className="bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={()=>{const map=mapInstanceRef.current;if(!map)return;map.stop();const c=map.wrapLatLng(map.getCenter());onManualPosition(c.lat,c.lng);}}>Set manual position here</button>}
         {placementError && <span role="status" className="bg-zinc-950 text-amber-300 text-xs p-2 rounded">{placementError}</span>}
       </div>
 
