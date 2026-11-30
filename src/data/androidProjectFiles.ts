@@ -131,7 +131,7 @@ dependencies {
     name: 'AndroidManifest.xml',
     category: 'manifest',
     language: 'xml',
-    description: 'Android 14 (API 34) compliant permissions, foreground service location & dataSync, largeHeap for GraphHopper.',
+    description: 'Sample Android manifest. The service and cloud backup are disabled by default.',
     code: `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -139,10 +139,9 @@ dependencies {
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Precise Location & Geofencing -->
+    <!-- Foreground location permissions for the map example -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!-- Android 14 Foreground Service Policies -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -157,7 +156,8 @@ dependencies {
 
     <application
         android:name=".CivTakApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:label="Core Awareness (scaffold)"
@@ -176,10 +176,10 @@ dependencies {
             </intent-filter>
         </activity>
 
-        <!-- Persistent Blue Force Tracking & MQTT sync service -->
+        <!-- Disabled service reference -->
         <service
             android:name=".service.CivTakBackgroundService"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="false"
             android:foregroundServiceType="location|dataSync" />
 
@@ -226,7 +226,7 @@ class CivTakApp : Application() {
     name: 'MainActivity.kt',
     category: 'ui',
     language: 'kotlin',
-    description: 'Root Activity enforcing High-Contrast Dark Mode and two-step permission gating before loading MapRoute.',
+    description: 'Example activity with a permission screen and a map entry point.',
     code: `package com.civtak
 
 import android.os.Bundle
@@ -239,7 +239,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import com.civtak.service.startCivTakService
 import com.civtak.ui.components.PermissionRequirementScreen
 import com.civtak.ui.map.MapRoute
 import dagger.hilt.android.AndroidEntryPoint
@@ -275,9 +274,6 @@ class MainActivity : ComponentActivity() {
                     var permissionsGranted by remember { mutableStateOf(false) }
 
                     if (permissionsGranted) {
-                        LaunchedEffect(Unit) {
-                            applicationContext.startCivTakService()
-                        }
                         MapRoute()
                     } else {
                         PermissionRequirementScreen(
@@ -377,7 +373,7 @@ data class ChatMessage(
     name: 'MqttSyncManager.kt',
     category: 'data',
     language: 'kotlin',
-    description: 'MQTT client wrapper for low-bandwidth, high-latency sync of BFT, markers, and chat.',
+    description: 'Disabled MQTT interface for the source scaffold. No broker is configured.',
     code: `package com.civtak.data.remote
 
 import android.util.Log
@@ -426,7 +422,7 @@ class MqttSyncManager @Inject constructor() {
     name: 'CivTakBackgroundService.kt',
     category: 'service',
     language: 'kotlin',
-    description: 'Foreground Service running BFT GPS broadcast and MQTT sync continuously.',
+    description: 'Disabled foreground service reference. Location collection and publishing are disabled.',
     code: `package com.civtak.service
 
 import android.app.Notification
@@ -462,7 +458,6 @@ class CivTakBackgroundService : LifecycleService() {
         const val ACTION_STOP = "ACTION_STOP_SERVICE"
         private const val NOTIFICATION_ID = 101
         private const val CHANNEL_ID = "civtak_ops_channel"
-        private const val BFT_INTERVAL_MS = 10000L // 10s default
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -471,7 +466,7 @@ class CivTakBackgroundService : LifecycleService() {
             ACTION_START -> startTracking()
             ACTION_STOP -> stopTracking()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startTracking() {
@@ -510,7 +505,7 @@ class CivTakBackgroundService : LifecycleService() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Core Awareness scaffold — tracking disabled")
-            .setContentText("Broadcasting Blue Force GPS and syncing Common Operating Picture")
+            .setContentText("Location tracking and data sharing are disabled")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -525,30 +520,12 @@ class CivTakBackgroundService : LifecycleService() {
                 "Core Awareness scaffold",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Keeps location tracking and network sync alive during NGO operations"
+                description = "Notification example for the disabled service scaffold"
             }
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
         }
     }
-}
-
-fun Context.startCivTakService() {
-    val intent = Intent(this, CivTakBackgroundService::class.java).apply {
-        action = CivTakBackgroundService.ACTION_START
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        startForegroundService(intent)
-    } else {
-        startService(intent)
-    }
-}
-
-fun Context.stopCivTakService() {
-    val intent = Intent(this, CivTakBackgroundService::class.java).apply {
-        action = CivTakBackgroundService.ACTION_STOP
-    }
-    startService(intent)
 }`
   },
   {
@@ -556,7 +533,7 @@ fun Context.stopCivTakService() {
     name: 'OfflineRouter.kt',
     category: 'utils',
     language: 'kotlin',
-    description: 'GraphHopper 4.0 embedded offline routing engine with 3D SRTM elevation support.',
+    description: 'Unvalidated GraphHopper source example for a local routing graph.',
     code: `package com.civtak.utils
 
 import android.content.Context
@@ -753,48 +730,18 @@ class SectorStyler(private val mapView: MapView) : KmlFeature.Styler {
   },
   {
     path: 'README.md',
-    name: 'README.md (Field Manual)',
+    name: 'README.md (Source reference)',
     category: 'docs',
     language: 'markdown',
-    description: 'Field engineer instructions for compiling the APK, preparing offline MBTiles, and creating GraphHopper .ghz 3D graphs.',
+    description: 'Scope, defaults and limitations of the generated source export.',
     code: `# Core Awareness: incomplete Android scaffold
 
-This source is illustrative, not a built or validated application. Transport and automatic tracking are disabled.
-### Lightweight ATAK Alternative for NGO Emergency Responders & Search & Rescue (SAR)
+This ZIP is an incomplete source reference with sample Kotlin, Android resources and Gradle dependency declarations. Native compilation and device behavior are unverified. Use fictional data.
 
-Designed for volunteers and rapid disaster teams (Team Rubicon, Red Cross SAR, Mountain Rescue).
-
-## Key Architecture
-- **Language**: Kotlin 1.9.0 + Jetpack Compose (Material 3 Dark)
-- **Map Engine**: OSMDroid 6.1.18 + OSMBonusPack 6.9.0
-- **Routing**: GraphHopper 4.0 (Embedded 3D SRTM terrain routing)
-- **Database**: Room Database 2.6.1 (local caching for markers, chat, tiles)
-- **Telemetry**: MQTT (Eclipse Paho / HiveMQ) over low-bandwidth cellular/mesh
-- **Foreground Service**: Android 14 compliant \`location|dataSync\`
-
-## Preparing Offline Maps (.mbtiles)
-1. Use QGIS or Mobile Atlas Creator (MOBAC) to export an \`.mbtiles\` database of your operational area (Zoom 11 - 17).
-2. Side-load the file into device storage or use the in-app "Import Offline Package" FAB.
-3. Tiles are cached locally in Scoped Storage (\`/Android/data/com.civtak/files/osmdroid/tiles\`).
-
-## Preparing GraphHopper 3D Routing Graph (.ghz)
-1. Download regional OpenStreetMap \`.osm.pbf\` (e.g. from Geofabrik).
-2. Configure \`config.yml\`:
-   \`\`\`yaml
-   graphhopper:
-     datareader.file: area-latest.osm.pbf
-     graph.location: area-routing-graph
-     graph.elevation.provider: srtm
-     profiles:
-       - name: foot
-         vehicle: foot
-         weighting: fastest
-     profiles_ch:
-       - profile: foot
-   \`\`\`
-3. Compile graph:
-   \`java -Xmx4g -jar graphhopper-web-4.0.jar import config.yml\`
-4. Zip the output directory as \`area-routing.zip\` and load into the CivTak device.
+- The activity leaves the foreground service disabled. The manifest omits background location permission and disables cloud backup.
+- MQTT transport, automatic tracking, data sharing and emergency communications are disabled.
+- Local map, storage and routing code are illustrative. Offline map import and terrain routing are unverified and have no supported field workflow in this export.
+- Treat the browser workspace and this source reference as separate artifacts. See the browser project's README for the supported local and offline workflows.
 `
   }
 ];
