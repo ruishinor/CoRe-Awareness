@@ -131,16 +131,17 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     if(!offlinePackage){setCoverage('No offline geographical coverage');return;}
     const [w,s,e,n]=PILOT.bounds,bounds=L.latLngBounds([s,w],[n,e]);
     const group=L.layerGroup().addTo(map);
+    const renderer=L.canvas({pane:'offlineGeography',padding:0.1});
     for(const f of offlinePackage.features){
       const color=f.properties.kind==='water'?'#38bdf8':f.properties.kind==='path'?'#a3a3a3':'#e2e8f0';
-      L.polyline(f.geometry.coordinates.map(([lon,lat]):[number,number]=>[lat,lon]),{pane:'offlineGeography',color,weight:f.properties.kind==='road'?2:1.5,interactive:false}).addTo(group);
+      L.polyline(f.geometry.coordinates.map(([lon,lat]):[number,number]=>[lat,lon]),{pane:'offlineGeography',renderer,color,weight:f.properties.kind==='road'?2:1.5,interactive:false}).addTo(group);
     }
-    L.rectangle(bounds,{pane:'offlineGeography',color:'#fbbf24',dashArray:'5 5',weight:2,fill:false,interactive:false}).addTo(group);
+    L.rectangle(bounds,{pane:'offlineGeography',renderer,color:'#fbbf24',dashArray:'5 5',weight:2,fill:false,interactive:false}).addTo(group);
     const attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ODbL 1.0';
     map.attributionControl.addAttribution(attribution);
     const update=()=>{const view=map.getBounds();setCoverage(bounds.contains(view)?'Offline pilot · selected features only':bounds.intersects(view)?'Partial coverage · outside pilot is blank':'Outside offline pilot · no geographical coverage');};
     map.on('moveend zoomend resize',update);update();
-    return()=>{map.off('moveend zoomend resize',update);group.remove();map.attributionControl.removeAttribution(attribution);};
+    return()=>{map.off('moveend zoomend resize',update);group.remove();renderer.remove();map.attributionControl.removeAttribution(attribution);};
   },[tileMode,localMap,offlinePackage]);
 
   // Handle Center Map on User trigger
