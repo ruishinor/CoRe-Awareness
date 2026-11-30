@@ -14,3 +14,6 @@ Existing workspace and map validation retained. New Playwright scenario uses syn
 
 ## Remaining acceptance
 Physical Android/iOS device checks in bright sun, pinch zoom and increased browser text size, actual touch accuracy, keyboard focus order and screen reader announcements, low-connectivity real map behavior (CA-A05), actual human pilot. Record task success, wrong interpretation, recovery success, time/interaction friction for each of the five tasks; do not treat scripted checks as field acceptance. Verify CA-A04 local/shared distinctions before enabling sharing. Reconcile with current main before merge.
+
+## Reconciliation
+CA-A04 merged during CA-A06 development. The branch incorporates its exact server, shared UI, tests and feature gate from d72a606; map selection now opens the appropriate existing local or shared record panel directly. Shared-mode read-only, no-basemap default and separate local/manual position controls are preserved. Shared record actions remain revision-checked by CA-A04; local resolution/recovery is not presented as a shared operation. Combined CI must be checked before merge.
