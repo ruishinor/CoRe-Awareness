@@ -11,7 +11,7 @@ const payload='<img data-ca-a07-probe src=x onerror="window.__caA07Probe=1">';
     await page.goto(url);
     const snapshot=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),key);
     const button=name=>page.getByRole('button',{name,exact:true});
-    const remarks=()=>page.getByPlaceholder('e.g. 2 adults stranded, requires winch extraction...');
+    const remarks=()=>page.getByRole('textbox',{name:'Notes and details'});
     const clean=async()=>{
       assert.equal(await page.locator('[data-ca-a07-probe]').count(),0);
       assert.equal(await page.evaluate(()=>window.__caA07Probe),undefined);
@@ -34,7 +34,7 @@ const payload='<img data-ca-a07-probe src=x onerror="window.__caA07Probe=1">';
     await clean();
     assert.equal((await snapshot()).messages[0].message,messagePayload);
     await page.reload();
-    await page.getByTitle('Local GeoJSON and offline limitations').click();
+    await page.locator('header summary').click();await page.getByTitle('Local GeoJSON and offline limitations').click();
     const feature={type:'FeatureCollection',features:[{type:'Feature',properties:{name:payload,status:'unsearched'},geometry:{type:'Polygon',coordinates:[[[10.739,59.947],[10.745,59.947],[10.745,59.950],[10.739,59.950],[10.739,59.947]]]}}]};
     await page.locator('input[accept=".geojson,.json"]').setInputFiles({name:'synthetic.geojson',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(feature))});
     await page.getByRole('status').filter({hasText:'Saved 1 sector(s)'}).waitFor();
