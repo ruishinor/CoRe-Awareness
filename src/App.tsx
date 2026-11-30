@@ -60,7 +60,9 @@ function LocalWorkspace() {
   const {workspace,error,commit,restore,reset,recoveryRaw}=useWorkspace();
   const [demo,setDemo]=useState(false);
   const [devicePosition,setDevicePosition]=useState<LocationState>(unavailable);
-  const [now,setNow]=useState(Date.now());
+  // The timer triggers age refreshes; use the current clock for each render so new records are not falsely future-dated.
+  const [,setNow]=useState(Date.now());
+  const now=Date.now();
   const userLocation:LocationState=demo?{lat:BASE_OPERATIONAL_CENTER[0],lng:BASE_OPERATIONAL_CENTER[1],altitude:null,accuracy:null,source:'demo',observedAt:0}:workspace.manualPosition??devicePosition;
   const positionStatus=locationStatus(userLocation,now);
   const [callsign] = useState(ACTOR);
