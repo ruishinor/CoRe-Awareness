@@ -55,15 +55,13 @@ The offline application shell and map coverage are stored separately. Online bas
 
 The isolated shared-session pilot uses a Bun HTTP server and SQLite. It checks membership, roles and record revisions before accepting changes. It does not turn the public local workspace into a synchronized multi-user system.
 
-## My contribution
+## Why I made these choices
 
-I defined the product direction and requirements, drawing on my background in societal safety, preparedness, incident management and operational coordination. I decide which workflows to prioritise, shape the map-first interface, review behaviour and limitations, and direct changes to make the workspace easier to use and understand.
+The idea comes from my background in preparedness and coordination. I wanted a map that ordinary volunteers could use without needing specialist training. Familiar map symbols, clear placement of observations, quick access to notes and a simple handover matter more here than adding more tools.
 
 ## Development approach
 
-This is a substantially AI-assisted independent project. I use AI to explore approaches, develop requirements, implement changes and review the results. Existing libraries handle mapping, interface components and file processing rather than recreating those foundations.
-
-I work in small, reviewable changes and use automated checks, browser exercises and documented limitations to guide further development. I am learning the underlying programming and architecture alongside my software development studies.
+The application uses existing mapping and interface libraries. Features are developed in small steps, with browser checks for the actual field workflows. Local use comes first; sharing and offline coverage have separate requirements and limitations.
 
 ## Testing
 
@@ -82,9 +80,9 @@ The public demo was last recorded at an earlier CA-A08.1 revision; the later sou
 - The shared pilot is loopback-only and disabled by default. There is no public shared backend, background tracking or emergency message delivery.
 - The Android source export is illustrative, not a tested native application.
 
-## What I learned
+## What I'm learning
 
-The project gives me a practical way to learn how interface decisions, data models and software behaviour affect one another. In particular, I am working on understanding why stable record IDs, versioned storage, geometry validation and clear state transitions matter, and why a green build is not the same as a usable or reliable field workflow.
+Working on CoRe has made me pay more attention to the information behind the interface: what an observation means, how old it is, who recorded it and what happens when it is edited or imported. I am learning about data models, geometry validation and browser storage, especially how changes to one part of a system affect the others.
 
 ## Explore
 
