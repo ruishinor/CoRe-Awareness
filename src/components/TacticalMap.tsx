@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
+import {AreaTools,type AreaDraft} from './AreaTools';
+import type {GeographicArea} from '../types/cop';
 import { MapPin } from 'lucide-react';
 import {PILOT,type PilotPackage} from '../domain/offlineGeography';
 import { 
@@ -28,6 +30,9 @@ interface TacticalMapProps {
   peers: PeerLocation[];
   markers: MapMarker[];
   sectors: OperationalSector[];
+  areas?: GeographicArea[];
+  onSaveArea?: (draft:AreaDraft)=>boolean;
+  onDeleteArea?: (id:string)=>boolean;
   activeRoute: CalculatedRoute | null;
   tileMode: MapTileMode;
   localMap?:boolean;
@@ -54,6 +59,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   peers,
   markers,
   sectors,
+  areas,
+  onSaveArea,
+  onDeleteArea,
   activeRoute,
   tileMode,
   localMap=false,
@@ -69,10 +77,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 }) => {
   const fitWorkspace=()=>{
     const map=mapInstanceRef.current;if(!map)return;
-    const points:L.LatLngTuple[]=[...markers.map(m=>[m.latitude,m.longitude] as L.LatLngTuple),...sectors.flatMap(s=>s.coordinates)];
+    const points:L.LatLngTuple[]=[...markers.map(m=>[m.latitude,m.longitude] as L.LatLngTuple),...sectors.flatMap(s=>s.coordinates),...(areas??[]).filter(a=>a.visible).flatMap(a=>a.coordinates)];
     if(points.length)map.fitBounds(L.latLngBounds(points),{padding:[48,48],maxZoom:16,animate:false});
   };
   const resetView=()=>{mapInstanceRef.current?.setView(BASE_OPERATIONAL_CENTER,15,{animate:false});};
+  const [mapReady,setMapReady]=useState<L.Map|null>(null);
+  const [areaEditing,setAreaEditing]=useState(false);
   const [placementMode, setPlacementMode] = useState<'marker' | 'manual' | null>(null);
   useEffect(() => { if (demo || readOnly) { setPlacementMode(null); setPlacementError(null); } }, [demo,readOnly]);
   const [placementError, setPlacementError] = useState<string | null>(null);
@@ -115,6 +125,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     peersGroupRef.current = L.layerGroup().addTo(map);
 
     mapInstanceRef.current = map;
+    setMapReady(map);
 
     // No map pointer, touch, long-press or contextmenu handlers create markers.
     // Keep Leaflet's viewport and projected center synchronized with layout changes.
@@ -258,7 +269,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       });
 
       polygon.on('click', () => {
-        onSelectSector(sec);
+        if(!areaEditing)onSelectSector(sec);
       });
 
       polygon.bindTooltip(
@@ -269,7 +280,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       group.addLayer(polygon);
     });
-  }, [sectors, onSelectSector]);
+  }, [sectors, onSelectSector,areaEditing]);
 
   // 2. Render Calculated Active Route - auto-fits bounds when route changes
   useEffect(() => {
@@ -389,14 +400,14 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       const label=document.createElement('span');label.textContent=(marker.savedName?marker.savedName+' · ':'')+config.label+(marker.referenceState?' · '+marker.referenceState:'')+(marker.supportingPurposes?.length?' +'+marker.supportingPurposes.length:'')+(marker.resolvedAt?' · RESOLVED':'');
       m.bindTooltip(label,{direction:'top',offset:[0,-18]});
-      m.on('click', () => onSelectMarker(marker));
+      m.on('click', () => {if(!areaEditing)onSelectMarker(marker);});
       m.on('add', () => {
         const element=m.getElement();
         element?.setAttribute('aria-label',config.label+(marker.resolvedAt?' — resolved locally':'')+': '+(marker.remarks||'No notes'));
       });
       group.addLayer(m);
     });
-  }, [markers, onSelectMarker]);
+  }, [markers, onSelectMarker,areaEditing]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
@@ -407,14 +418,14 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       />
 
       {/* The tip of the temporary location pin denotes the map center. Pan to position it; no gesture commits a record. */}
-      {!demo && !readOnly && placementMode && <div className="pointer-events-none absolute inset-0 z-[650]" aria-hidden="true">
+      {!demo && !readOnly && (placementMode||areaEditing) && <div className="pointer-events-none absolute inset-0 z-[650]" aria-hidden="true">
         <svg className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full drop-shadow-lg" width="32" height="40" viewBox="0 0 32 40">
           <path d="M16 39 C12 33 1 22 1 16 A15 15 0 0 1 31 16 C31 22 20 33 16 39Z" fill="#0369a1" stroke="white" strokeWidth="2"/>
           <circle cx="16" cy="15" r="5" fill="white"/>
         </svg>
       </div>}
       <div className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
-        {!demo && !readOnly && !placementMode && <>
+        {!demo && !readOnly && !placementMode && !areaEditing && <>
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg flex items-center gap-2" onClick={() => {setPlacementError(null);setPlacementMode('marker');}}><MapPin size={16}/> Add marker</button>
           {!sharedMode&&<button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>}
         </>}
@@ -437,13 +448,14 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           }}>Use pin location</button>
           <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementMode(null);setPlacementError(null);}}>Cancel placement</button>
         </>}
-        {!sharedMode&&!placementMode&&<details className="relative">
+        {!sharedMode&&!placementMode&&!areaEditing&&<details className="relative">
           <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>
           <div className="absolute right-0 top-full w-max flex flex-col gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-700 shadow-xl">
-            <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length} onClick={fitWorkspace}>Fit workspace records</button>
+            <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length&&!areas?.some(a=>a.visible)} onClick={fitWorkspace}>Fit workspace records</button>
             <button className="min-h-[44px] px-3 text-left text-sm" onClick={resetView}>Restore default map view</button>
           </div>
         </details>}
+        {!demo&&!sharedMode&&!readOnly&&!placementMode&&mapReady&&areas&&onSaveArea&&onDeleteArea&&<AreaTools map={mapReady} areas={areas} sectors={sectors} onSave={onSaveArea} onDelete={onDeleteArea} onEditing={setAreaEditing}/>}
         {placementError && <span role="status" className="bg-zinc-950 text-amber-300 text-xs p-2 rounded">{placementError}</span>}
       </div>
 
