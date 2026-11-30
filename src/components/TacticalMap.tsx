@@ -65,6 +65,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onDeleteMarker,
   onRouteToMarker,
 }) => {
+  const fitWorkspace=()=>{
+    const map=mapInstanceRef.current;if(!map)return;
+    const points:L.LatLngTuple[]=[...markers.map(m=>[m.latitude,m.longitude] as L.LatLngTuple),...sectors.flatMap(s=>s.coordinates)];
+    if(points.length)map.fitBounds(L.latLngBounds(points),{padding:[48,48],maxZoom:16,animate:false});
+  };
+  const resetView=()=>{mapInstanceRef.current?.setView(BASE_OPERATIONAL_CENTER,15,{animate:false});};
   const [placementMode, setPlacementMode] = useState<'marker' | 'manual' | null>(null);
   useEffect(() => { if (demo || readOnly) { setPlacementMode(null); setPlacementError(null); } }, [demo,readOnly]);
   const [placementError, setPlacementError] = useState<string | null>(null);
@@ -356,17 +362,15 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
     markers.forEach((marker) => {
       const config = getMarkerConfig(marker.type);
-      const isCritical = !marker.resolvedAt && (marker.type === 'HAZARD' || marker.type === 'VICTIM');
+      const isCritical = !marker.resolvedAt && marker.priority === 'CRITICAL';
 
       const markerHtml = `
-        <div class="relative flex flex-col items-center cursor-pointer group">
+        <div class="relative w-11 h-11 flex items-center justify-center cursor-pointer group">
           ${isCritical ? `<span class="absolute w-8 h-8 rounded-full ${config.glowColor} animate-ping"></span>` : ''}
-          <div class="w-11 h-11 rounded-lg ${config.bgColor} border-2 ${config.borderColor} shadow-lg flex items-center justify-center text-white text-base">
+          <div class="w-8 h-8 rounded-lg ${config.bgColor} border-2 ${config.borderColor} shadow-lg flex items-center justify-center text-white ${marker.resolvedAt?'opacity-70 border-dashed':''}">
             ${config.icon}
           </div>
-          <div class="mt-0.5 bg-zinc-950/90 border border-zinc-800 text-zinc-200 px-1.5 py-0.2 rounded text-[9px] font-semibold tracking-wider whitespace-nowrap">
-            ${config.label}${marker.resolvedAt?' · RESOLVED':''}
-          </div>
+          ${marker.resolvedAt?'<span class="absolute right-0 bottom-0 rounded-full bg-zinc-900 border border-white text-white text-xs px-1">✓</span>':''}
         </div>
       `;
 
@@ -379,6 +383,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
       const m = L.marker([marker.latitude, marker.longitude], { icon });
 
+      m.bindTooltip(config.label+(marker.resolvedAt?' · RESOLVED':''),{direction:'top',offset:[0,-18]});
       m.on('click', () => onSelectMarker(marker));
       m.on('add', () => {
         const element=m.getElement();
@@ -427,6 +432,13 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           }}>Use pin location</button>
           <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementMode(null);setPlacementError(null);}}>Cancel placement</button>
         </>}
+        {!sharedMode&&!placementMode&&<details className="relative">
+          <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>
+          <div className="absolute right-0 top-full w-max flex flex-col gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-700 shadow-xl">
+            <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length} onClick={fitWorkspace}>Fit workspace records</button>
+            <button className="min-h-[44px] px-3 text-left text-sm" onClick={resetView}>Restore default map view</button>
+          </div>
+        </details>}
         {placementError && <span role="status" className="bg-zinc-950 text-amber-300 text-xs p-2 rounded">{placementError}</span>}
       </div>
 
@@ -476,7 +488,7 @@ function getMarkerConfig(type: string) {
   switch (type) {
     case 'HAZARD':
       return {
-        icon: '⚠️',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg>',
         label: 'HAZARD',
         bgColor: 'bg-amber-600',
         borderColor: 'border-amber-400',
@@ -485,7 +497,7 @@ function getMarkerConfig(type: string) {
       };
     case 'VICTIM':
       return {
-        icon: '👤',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/></svg>',
         label: 'NEEDS HELP',
         bgColor: 'bg-red-600',
         borderColor: 'border-red-300',
@@ -494,7 +506,7 @@ function getMarkerConfig(type: string) {
       };
     case 'STAGING_AREA':
       return {
-        icon: '🚩',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V3m0 1h13l-3 4 3 4H5"/></svg>',
         label: 'ASSEMBLY',
         bgColor: 'bg-blue-600',
         borderColor: 'border-blue-400',
@@ -503,7 +515,7 @@ function getMarkerConfig(type: string) {
       };
     case 'MEDICAL':
       return {
-        icon: '✚',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>',
         label: 'FIRST AID',
         bgColor: 'bg-emerald-600',
         borderColor: 'border-emerald-400',
@@ -512,7 +524,7 @@ function getMarkerConfig(type: string) {
       };
     case 'WATER':
       return {
-        icon: '💧',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-3 4-7 8-7 12a7 7 0 1 0 14 0c0-4-4-8-7-12Z"/></svg>',
         label: 'WATER',
         bgColor: 'bg-cyan-600',
         borderColor: 'border-cyan-400',
@@ -521,7 +533,7 @@ function getMarkerConfig(type: string) {
       };
     case 'SUPPLY':
       return {
-        icon: '📦',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4m-9 4v10"/></svg>',
         label: 'SUPPLIES',
         bgColor: 'bg-orange-600',
         borderColor: 'border-orange-400',
@@ -530,7 +542,7 @@ function getMarkerConfig(type: string) {
       };
     case 'RALLY':
       return {
-        icon: '📍',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
         label: 'MEETING POINT',
         bgColor: 'bg-purple-600',
         borderColor: 'border-purple-400',
@@ -539,7 +551,7 @@ function getMarkerConfig(type: string) {
       };
     default:
       return {
-        icon: '📍',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
         label: 'POINT',
         bgColor: 'bg-zinc-700',
         borderColor: 'border-zinc-500',
