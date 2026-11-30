@@ -26,7 +26,7 @@ import {
   INITIAL_CHAT 
 } from './data/initialData';
 import { calculateDirectLine, formatCoordinates } from './utils/geoUtils';
-import { isMapLatLng, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition, normalizeSectorRing, sectorAreaKm2 } from './utils/sectorGeoJson';
+import { isMapLatLng, areaFeature, markerFeature, parseMapGeoJson, sectorFeature, toGeoPosition, normalizeSectorRing, sectorAreaKm2 } from './utils/sectorGeoJson';
 import { startSosAlarm, stopSosAlarm, playRadioChirp } from './utils/audioAlert';
 import {PlaceSearch} from './components/PlaceSearch';
 import type {SearchResult} from './domain/placeSearch';
@@ -296,17 +296,18 @@ function LocalWorkspace() {
     if(demo||!window.confirm('Delete this geographical area? Change history retains the deletion.'))return false;
     return commit(w=>{const before=w.areas.find(a=>a.id===id);if(!before)throw Error('Area no longer exists.');return {...w,areas:w.areas.filter(a=>a.id!==id),changes:[...w.changes,change('area','delete',before,null)]};});
   }
-  const handleImportCustomGeoJson=useCallback((fileName:string,data:unknown)=>{
+  const handleImportCustomGeoJson=useCallback((fileName:string,data:unknown,asAreas=false)=>{
     if(demo)throw new Error('Switch to the local workspace first.');
-    const input=data as {metadata?:{demonstration?:boolean};features?:{properties?:{timestamp?:number}}[]};
+    const input=data as {metadata?:{demonstration?:boolean};features?:{properties?:{timestamp?:number;sourceReference?:unknown}}[]};
     if(input?.metadata?.demonstration===true)throw new Error('Demonstration exports cannot enter the local workspace.');
-    const at=Date.now(),parsed=parseMapGeoJson(data,fileName,newId(),at,true);
-    const markers=parsed.markers.map(m=>({...m,observation:observation('import',input.features?.[Number(m.id.split('-').pop())]?.properties?.timestamp??null,at,ACTOR,fileName)}));
+    const at=Date.now(),parsed=parseMapGeoJson(data,fileName,newId(),at,true,asAreas);
+    const markers=parsed.markers.map(m=>{const p=input.features?.[Number(m.id.split('-').pop())]?.properties;const ref=typeof p?.sourceReference==='string'&&p.sourceReference.startsWith('© Kartverket')?p.sourceReference.slice(0,1000):fileName;return {...m,observation:observation('import',p?.timestamp??null,at,ACTOR,ref)};});
     const sectors=parsed.sectors.map(s=>({...s,observation:observation('import',null,at,ACTOR,fileName)}));
-    if(!commit(w=>({...w,markers:[...markers,...w.markers],sectors:[...sectors,...w.sectors],changes:[...w.changes,...markers.map(m=>change('marker','import',null,m,at)),...sectors.map(s=>change('sector','import',null,s,at))]})))throw new Error('Storage commit failed; nothing imported.');
-    return {markers:markers.length,sectors:sectors.length,skippedDemoPeers:parsed.skippedDemoPeers};
+    const areas=parsed.areas.map(a=>({...a,observation:observation('import',null,at,ACTOR,fileName)}));
+    if(!commit(w=>({...w,markers:[...markers,...w.markers],sectors:[...sectors,...w.sectors],areas:[...areas,...w.areas],changes:[...w.changes,...markers.map(m=>change('marker','import',null,m,at)),...sectors.map(s=>change('sector','import',null,s,at)),...areas.map(a=>change('area','import',null,a,at))]})))throw new Error('Storage commit failed; nothing imported.');
+    return {markers:markers.length,sectors:sectors.length,areas:areas.length,skippedDemoPeers:parsed.skippedDemoPeers};
   },[demo,commit]);
-  const handleExportCop=()=>downloadJson({type:'FeatureCollection',metadata:{demonstration:demo,exportedAt:new Date().toISOString(),author:ACTOR},features:[...markers.map(markerFeature),...sectors.map(sectorFeature)]},'Core-Awareness-map.geojson');
+  const handleExportCop=()=>downloadJson({type:'FeatureCollection',metadata:{demonstration:demo,exportedAt:new Date().toISOString(),author:ACTOR},features:[...markers.map(markerFeature),...sectors.map(sectorFeature),...(demo?[]:workspace.areas.map(areaFeature))]},'Core-Awareness-map.geojson');
   const handleManualPosition=useCallback((lat:number,lng:number)=>{
     if(demo||!isMapLatLng(lat,lng)||!window.confirm('Use the selected pin location as a manually reported position (not GPS)?'))return;
     if(commit(w=>({...w,manualPosition:{lat,lng,source:'manual',observedAt:Date.now(),altitude:null,accuracy:null}})))setActiveRoute(null);
