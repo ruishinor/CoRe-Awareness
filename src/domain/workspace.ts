@@ -16,7 +16,7 @@ export function locationStatus(p: LocationState, now: number): 'unavailable' | '
   return now - p.observedAt >= STALE_AFTER_MS ? 'stale' : 'device';
 }
 export type Observed<T> = T & { observation: ObservationMeta };
-export type Change = { id:string; objectType:'marker'|'sector'; objectId:string; action:'create'|'import'|'delete'|'status'; actor:string; at:number; before: Observed<MapMarker | OperationalSector> | null; after: Observed<MapMarker | OperationalSector> | null };
+export type Change = { id:string; objectType:'marker'|'sector'; objectId:string; action:'create'|'import'|'delete'|'status'|'edit'|'restore'; actor:string; at:number; before: Observed<MapMarker | OperationalSector> | null; after: Observed<MapMarker | OperationalSector> | null };
 export interface Workspace {
   schemaVersion: 1;
   kind: 'local';
@@ -48,7 +48,7 @@ function num(x:unknown): x is number {return typeof x==='number'&&Number.isFinit
 function one(x:unknown,values:string[]):boolean {return str(x)&&values.includes(x);}
 function coords(lat:unknown,lng:unknown):boolean {return num(lat)&&num(lng)&&isMapLatLng(lat,lng);}
 function meta(x:unknown) {const m=obj(x);check(id(m.creator)&&one(m.source,['manual','import','local'])&&(m.observedAt===null||time(m.observedAt))&&time(m.modifiedAt)&&m.uncertainty==='unverified'&&(m.reference===undefined||str(m.reference)),'Invalid observation provenance');}
-function marker(x:unknown) {const m=obj(x);check(id(m.id)&&one(m.type,['HAZARD','VICTIM','STAGING_AREA','MEDICAL','WATER','SUPPLY','RALLY'])&&coords(m.latitude,m.longitude)&&str(m.createdBy)&&time(m.timestamp)&&str(m.remarks)&&(m.priority===undefined||one(m.priority,['CRITICAL','HIGH','ROUTINE']))&&(m.elevationMeters===undefined||num(m.elevationMeters)),'Invalid marker');meta(m.observation);}
+function marker(x:unknown) {const m=obj(x);check(id(m.id)&&one(m.type,['HAZARD','VICTIM','STAGING_AREA','MEDICAL','WATER','SUPPLY','RALLY'])&&coords(m.latitude,m.longitude)&&str(m.createdBy)&&time(m.timestamp)&&str(m.remarks)&&(m.resolvedAt===undefined||time(m.resolvedAt))&&(m.priority===undefined||one(m.priority,['CRITICAL','HIGH','ROUTINE']))&&(m.elevationMeters===undefined||num(m.elevationMeters)),'Invalid marker');meta(m.observation);}
 function sector(x:unknown) {const s=obj(x);check(id(s.id)&&str(s.name)&&one(s.status,['cleared','in_progress','unsearched'])&&str(s.assignedTeam)&&one(s.priority,['HIGH','MEDIUM','LOW'])&&str(s.notes)&&Array.isArray(s.coordinates),'Invalid sector');
   const ring=s.coordinates.map(p=>{check(Array.isArray(p)&&p.length===2&&coords(p[0],p[1]),'Invalid sector coordinates');return toGeoPosition(p as [number,number]);});
   const normalized=normalizeSectorRing(ring);check(JSON.stringify(normalized)===JSON.stringify(s.coordinates),'Sector ring must be normalized');
@@ -59,10 +59,10 @@ function collection(x:unknown, validate:(v:unknown)=>void) {check(Array.isArray(
 export function validateWorkspace(raw:unknown): Workspace {
   const w=obj(raw);check(w.schemaVersion===1&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
   collection(w.markers,marker);collection(w.sectors,sector);collection(w.messages,message);
-  collection(w.changes,x=>{const c=obj(x);check(id(c.id)&&id(c.objectId)&&one(c.objectType,['marker','sector'])&&one(c.action,['create','import','delete','status'])&&id(c.actor)&&time(c.at),'Invalid change');
+  collection(w.changes,x=>{const c=obj(x);check(id(c.id)&&id(c.objectId)&&one(c.objectType,['marker','sector'])&&one(c.action,['create','import','delete','status','edit','restore'])&&id(c.actor)&&time(c.at),'Invalid change');
     const validate=c.objectType==='marker'?marker:sector;
     for(const v of [c.before,c.after])if(v!==null){validate(v);check(obj(v).id===c.objectId,'Change object mismatch');}
-    check(c.action==='delete'?c.before!==null&&c.after===null:c.action==='status'?c.objectType==='sector'&&c.before!==null&&c.after!==null:c.before===null&&c.after!==null,'Invalid change transition');
+    check(c.action==='delete'?c.before!==null&&c.after===null:c.action==='status'?c.objectType==='sector'&&c.before!==null&&c.after!==null:c.action==='edit'?c.objectType==='marker'&&c.before!==null&&c.after!==null:c.action==='restore'?c.objectType==='marker'&&c.before===null&&c.after!==null:c.before===null&&c.after!==null,'Invalid change transition');
   });
   if(w.manualPosition!==null){const p=obj(w.manualPosition);check(p.source==='manual'&&coords(p.lat,p.lng)&&p.altitude===null&&p.accuracy===null&&time(p.observedAt),'Invalid manual position');}
   return raw as Workspace;
