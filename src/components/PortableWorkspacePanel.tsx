@@ -1,3 +1,4 @@
+import {ServiceAttachmentList} from './ServiceAttachmentList';
 import React,{useEffect,useRef,useState} from 'react';
 import type {MapView} from '../types/cop';
 import {markerLabels} from '../domain/fieldWorkflow';
@@ -38,9 +39,9 @@ export function PortableWorkspacePanel(p:Props){
  const packageDetails=(data:PortablePackage)=><div className="space-y-2 border border-zinc-700 rounded p-2">
    <p>{data.records.markers.length} markers / saved places · {data.records.sectors.length} sectors · {data.records.areas.length} areas · {data.records.contacts.length} contacts</p>
    <p>{data.view?'Includes map view and '+data.layers.length+' layer preferences.':'No map view included.'}</p>
-   {data.records.markers.map(m=><details key={m.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2 break-words">{m.savedName||markerLabels[m.type]}</summary><p className="break-words whitespace-pre-wrap">{m.remarks}</p>{m.address&&<p className="break-words">{m.address}</p>}<p className="text-xs break-words">Creator: {m.observation.creator} · Source: {m.observation.source} {m.observation.reference}</p></details>)}
+   {data.records.markers.map(m=><details key={m.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2 break-words">{m.savedName||markerLabels[m.type]}</summary><p className="break-words whitespace-pre-wrap">{m.remarks}</p>{m.address&&<p className="break-words">{m.address}</p>}<p className="text-xs break-words">Creator: {m.observation.creator} · Source: {m.observation.source} {m.observation.reference}</p><ServiceAttachmentList items={m.serviceAttachments}/></details>)}
    {data.records.sectors.map(s=><details key={s.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2 break-words">Sector: {s.name}</summary><p className="whitespace-pre-wrap break-words">{s.notes}</p><p className="text-xs break-words">{s.assignedTeam} · {s.observation.creator} · {s.observation.reference}</p></details>)}
-   {data.records.areas.map(a=><details key={a.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2 break-words">Area: {a.name}</summary><p className="whitespace-pre-wrap break-words">{a.purpose} · {a.notes}</p><p className="text-xs break-words">{a.observation.creator} · {a.observation.reference}</p></details>)}
+   {data.records.areas.map(a=><details key={a.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2 break-words">Area: {a.name}</summary><p className="whitespace-pre-wrap break-words">{a.purpose} · {a.notes}</p><p className="text-xs break-words">{a.observation.creator} · {a.observation.reference}</p><ServiceAttachmentList items={a.serviceAttachments}/></details>)}
    {data.records.contacts.map(c=><details key={c.id} className="border border-zinc-800 rounded p-2"><summary className="min-h-[44px] py-2">{c.name} · Contact information</summary><p className="break-words">{[c.role,c.phone,c.email,c.notes].filter(Boolean).join(' · ')}</p></details>)}
    <p className="text-xs text-amber-200">A file snapshot is not a shared session or confirmed delivery. Records are unverified.</p>
  </div>;
@@ -60,7 +61,7 @@ export function PortableWorkspacePanel(p:Props){
    <label className="min-h-[44px] flex items-center gap-2"><input type="checkbox" checked={selection.includeNotes} onChange={e=>update({includeNotes:e.target.checked})}/>Include notes</label>
    <label className="min-h-[44px] flex items-center gap-2"><input type="checkbox" checked={selection.includeMetadata} onChange={e=>update({includeMetadata:e.target.checked})}/>Include observation and creator metadata</label>
    <label className="min-h-[44px] flex items-center gap-2"><input type="checkbox" checked={selection.includeView} onChange={e=>update({includeView:e.target.checked})}/>Include current map view and selected area display settings</label>
-   <p className="text-sm text-zinc-400">Selective sharing excludes local messages, manually reported device position and change history. Review selected place names, addresses and notes for personal information. Redacting metadata retains qualified public directory attribution, not unverified incident-specific URLs.</p>
+   <p className="text-sm text-zinc-400">Selective sharing excludes local messages, manually reported device position and change history. Review selected place names, addresses and notes for personal information. Redacting metadata or notes retains public directory identities for attached service reports, not their private content or incident-specific URLs. Review the preview before downloading.</p>
    </>}
    {preset==='view'&&<p>Shares map center, zoom, basemap preference and layer display settings only. No markers, areas, contacts, messages or device position records are included. A map center can itself be sensitive.</p>}
    <button className={button} onClick={review}>Review export</button>
