@@ -1,17 +1,30 @@
 # Core Awareness
 
-Browser-based situational awareness / common operating picture **demonstration**. Not an emergency communications, dispatch, navigation or operational tracking service. Do not rely on it in an incident; use established emergency channels.
+Core Awareness (Community Response Awareness) is a civilian, map-first common operating picture prototype for small coordination exercises. It is not an emergency communications, dispatch, navigation or operational tracking service. Use established emergency channels. Use fictional or synthetic data in this prototype.
 
-## What works
-- Online Leaflet basemaps with provider attribution; local markers and scenario sector status.
-- Browser-reported location if available; otherwise a labelled demonstration origin. Accuracy and altitude may be unknown. Device heading is not provided.
-- Direct distance and initial bearing from the indicated origin, not a walkable route.
-- Local message entries and local audible alarm; nothing is sent or dispatched.
-- Bounded single-ring Polygon GeoJSON import and demonstration snapshot export. Imported area is unknown. Session state is not durable.
-- Downloadable illustrative Android source, not a built or tested application; transport and automatic tracking disabled.
+## Browser workspace
 
-## Limitations
-All seeded peers, messages and incident data are fictional. Online map requests go to third-party tile providers. No MQTT, real peer telemetry, terrain routing, elevation profiles, offline tile download, MBTiles mounting, authentication, multi-user synchronization or operational assurance. The direct line can cross impassable terrain; it is a snapshot, not live guidance. Polygon geometry is range-checked, not fully topologically validated. Android package identifiers retain the legacy namespace to avoid unnecessary restructuring.
+- Online Leaflet basemaps, provider attribution, classified observations/markers and sector status.
+- Explicit pin placement; browser location when available, manual location and labelled stale/unavailable states. Fictional demo data is separate from user-created data.
+- Direct distance and initial bearing, not a navigable route; no terrain elevation or ETA.
+- Bounded GeoJSON import/export for classified points and simple single-ring polygons. Validates coordinates and supported topology; approximate horizontal sector area. GeoJSON is not a complete workspace backup.
+- Versioned local browser workspace with observations, sectors, local message entries, provenance, change history, and complete JSON backup/restore/reset/delete. Storage is unencrypted, one editing tab is supported, and browser clearing or eviction may remove data. The history is not tamper-proof.
+- Local audible alert only; no emergency dispatch. Android source export is illustrative, not a tested native application.
+
+## Shared-session pilot (development only)
+
+CA-A04 provides a separate disabled-by-default, loopback-only Bun HTTP/SQLite pilot with authenticated participants, role checks, transactional commands and explicit location sharing. See [pilot instructions and boundaries](docs/CA-A04-shared-sessions.md) on branches containing CA-A04. It is not a deployed remote service, emergency messaging system or background tracking feature. Do not enable it on public Vercel or use ephemeral server storage as a durable database.
+
+## Release and limitations
+
+The public URL may lag canonical source. Check the exact deployment revision before asserting which capabilities are live. Online maps request third-party tiles. CA-A05 adds a versioned offline application shell and separately stored, bounded Oslo north road/path/water coverage from OpenStreetMap under ODbL, not offline raster tiles or navigation. Prepare or import a package while connected; coverage, cache availability and device retention are distinct. Only the pinned release artifact is labelled release-verified. Outside coverage is blank; no completeness or guaranteed storage retention. See [offline preparation, rights and limits](docs/CA-A05-offline.md). CA-A06 field workflow improvements remain a separate workstream; verify their merged release before making capability claims.
+
+See [geospatial integrity](docs/CA-A02-map-integrity.md), [local workspace](docs/CA-A03-local-workspace.md) and [release assurance](docs/CA-A07-release-assurance.md). Map attribution is shown in the UI: [OpenStreetMap](https://www.openstreetmap.org/copyright), [tile usage policy](https://operations.osmfoundation.org/policies/tiles/), [OpenTopoMap](https://opentopomap.org/). No bulk download from the public OSM raster service.
 
 ## Development
-`bun install --frozen-lockfile`, `bun run lint`, `bun run build`, `bun test`.
+
+Use Bun and the committed lockfile: `bun install --frozen-lockfile`, `bun run lint` (TypeScript), `bun run build`, `bun test`. GitHub Actions contains isolated browser checks. Review exact revision and execution logs; a green build is not operational acceptance.
+
+## Rights
+
+Public source visibility is not an open-source licence grant. See [first-party rights notice](LICENSE). No additional first-party usage grant is made. Third-party components and data retain their respective terms and notices.

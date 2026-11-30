@@ -1,0 +1,72 @@
+name: Independent release assurance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-assurance.yml'
+      - 'scripts/release-assurance.py'
+      - 'tests/release-assurance-browser.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Review publicly reachable Git objects
+        run: |
+          git fetch --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*' '+refs/pull/*/head:refs/remotes/origin/pull/*' --tags
+          python3 scripts/release-assurance.py
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Record locked dependency advisory results
+        run: |
+          set +e
+          bun audit --json > "$RUNNER_TEMP/core-audit.json" 2> "$RUNNER_TEMP/core-audit.stderr"
+          result=$?
+          set -e
+          echo "bun audit exit status: $result"
+          python3 -c 'import json,sys; p=sys.argv[1]; s=open(p).read(); print(json.dumps(json.loads(s),ensure_ascii=True) if s.strip() else "No JSON advisory output; inspect audit status")' "$RUNNER_TEMP/core-audit.json" || echo "Advisory response not valid JSON; assessment incomplete"
+      - name: Observe production response headers
+        run: |
+          curl --fail --silent --show-error --location --max-time 30 -D "$RUNNER_TEMP/core-headers.txt" -o /dev/null https://core-awareness.vercel.app/
+          python3 -c 'import re,sys; lines=open(sys.argv[1]).read().splitlines(); allowed=re.compile(r"^(HTTP/|content-security-policy:|strict-transport-security:|x-content-type-options:|x-frame-options:|referrer-policy:|permissions-policy:|content-type:)",re.I); print("\n".join(x for x in lines if allowed.match(x)))' "$RUNNER_TEMP/core-headers.txt"
+      - name: Read-only production browser smoke
+        run: |
+          npm install --prefix "$RUNNER_TEMP/core-assurance-browser" --no-save --package-lock=false playwright@1.51.1
+          NODE_PATH="$RUNNER_TEMP/core-assurance-browser/node_modules" node - <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({channel:'chrome',headless:true});
+            try {
+              for (const viewport of [{width:1280,height:800},{width:390,height:844}]) {
+                const context=await browser.newContext({viewport,permissions:[]});
+                const page=await context.newPage();
+                let errors=0; page.on('pageerror',()=>errors++);
+                const response=await page.goto('https://core-awareness.vercel.app/',{waitUntil:'domcontentloaded',timeout:30000});
+                if(!response?.ok()) throw Error('Production navigation failed');
+                await page.locator('.leaflet-container').first().waitFor({state:'visible',timeout:15000});
+                console.log(JSON.stringify({viewport,status:response.status(),mapVisible:true,pageErrors:errors}));
+                if(errors) throw Error('Unhandled browser error');
+                await context.close();
+              }
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          JS
+      - name: Targeted local rendering and state regression
+        run: |
+          bun run build
+          bun run preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/core-assurance-preview.log" 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
+          for i in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4173/ >/dev/null
+          NODE_PATH="$RUNNER_TEMP/core-assurance-browser/node_modules" node tests/release-assurance-browser.cjs
