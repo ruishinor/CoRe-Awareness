@@ -23,3 +23,21 @@ test('separate service library validates records, preserves unknown provenance, 
  expect(()=>parseServiceLibrary(JSON.stringify({...next,reports:[{...next.reports[0],report:{...report,geometry:{type:'Point'}}}]}))).toThrow();
  expect(()=>manualReport(sources.find(s=>s.id==='nkom-mobile'),'Synthetic','','reported outage','https://nkom.no/')).toThrow();
 });
+
+test('service library replacement and recovery are validated before writing and do not change workspace data',()=>{
+ const s=sources.find(s=>s.id==='oslo-stengt'),report=manualReport(s,'Synthetic','Test','reported outage',s.url);
+ const next={version:1,bookmarks:[s.id],reports:[{id:'r1',recordedAt:100,modifiedAt:100,report}]};
+ const mem=new Map([['core-awareness.workspace.v1','unchanged'],[SERVICE_LIBRARY_KEY,'{corrupt']]);
+ const storage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)};
+ expect(()=>writeServiceLibrary(storage,'{corrupt',{...next,version:2})).toThrow();
+ expect(mem.get(SERVICE_LIBRARY_KEY)).toBe('{corrupt');
+ const raw=writeServiceLibrary(storage,'{corrupt',next);
+ expect(parseServiceLibrary(raw)).toEqual(next);
+ expect(()=>writeServiceLibrary(storage,'{corrupt',{version:1,reports:[],bookmarks:[]})).toThrow();
+ const cleared=writeServiceLibrary(storage,raw,{version:1,reports:[],bookmarks:[]});
+ expect(parseServiceLibrary(cleared).reports).toEqual([]);
+ expect(mem.get('core-awareness.workspace.v1')).toBe('unchanged');
+ const failing={getItem:storage.getItem,setItem:()=>{throw Error('quota exceeded');}};
+ expect(()=>writeServiceLibrary(failing,cleared,next)).toThrow();
+ expect(mem.get(SERVICE_LIBRARY_KEY)).toBe(cleared);
+});
