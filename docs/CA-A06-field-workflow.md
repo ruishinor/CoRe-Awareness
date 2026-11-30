@@ -1,0 +1,16 @@
+# CA-A06 — Civilian field workflow
+
+Base: CA-A03 merged main (1d1782d). Scope: a small civilian volunteer exercise; no new shared service.
+
+## Implemented on branch
+Map-first layout, prominent local workspace identity and browser connectivity hint (not proof of a working connection), device observation age, readable field inventory and record editor, civilian labels, native modal focus and Escape, reduced motion, larger controls, local resolution and deletion recovery, deliberate checked-sector and alarm actions, local handover export with explicit no receipt or sharing. Android source is secondary under developer tools. Browser viewport zoom is not disabled.
+
+Observation review threshold: 30 minutes, a deliberately provisional exercise convention, not a safety guarantee. Device staleness remains the existing 60 seconds. Import without observation time is unknown. Edits do not refresh observation time. Only marker deletion is recoverable here; sector deletion remains audited. Handover contains local workspace records and change history, not a network transfer or confirmation. Review personal information before sharing. Full workspace backup remains separate; map GeoJSON is not a complete backup.
+
+Persistence: existing v1 records remain readable; this branch extends the accepted v1 record/action vocabulary with optional resolvedAt, edit and restore. Older deployed validators cannot read the new actions; do not downgrade after using them without migration. Reconcile the extension with CA-A04 before shared integration. No shared acknowledgement or real team tracking is implemented.
+
+## Validation
+Existing workspace and map validation retained. New Playwright scenario uses synthetic data, blocked external requests, desktop 1280x800 and mobile 390x844. It checks locating a resource, adding an observation, identifying stale observations, changing a sector, handover export, resolution and recovery. Screenshots show interface states with no live tiles by design. Results are only valid once the run succeeds. No human task timings, misunderstanding rates, or physical device field outcomes have been measured.
+
+## Remaining acceptance
+Physical Android/iOS device checks in bright sun, pinch zoom and increased browser text size, actual touch accuracy, keyboard focus order and screen reader announcements, low-connectivity real map behavior (CA-A05), actual human pilot. Record task success, wrong interpretation, recovery success, time/interaction friction for each of the five tasks; do not treat scripted checks as field acceptance. Verify CA-A04 local/shared distinctions before enabling sharing. Reconcile with current main before merge.
