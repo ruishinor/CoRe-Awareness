@@ -38,11 +38,11 @@ self.addEventListener('fetch',event=>{
   })());
 });
 self.addEventListener('message',event=>{
-  if(event.data!=='ca-shell-status'||!event.ports[0])return;
+  if(event.data?.type!=='ca-shell-status'||!event.ports[0])return;
   event.waitUntil((async()=>{
     try {
       const cache=await caches.open(NAME);
-      if(self.navigator.onLine){await Promise.all(ASSETS.map(async a=>{if(!await cache.match(a)){try{await cache.put(a,await verifiedResponse(a));}catch{/* unavailable or newer release; never mix versions */}}}));}
+      if(event.data.repair===true){await Promise.all(ASSETS.map(async a=>{if(!await cache.match(a)){try{await cache.put(a,await verifiedResponse(a));}catch{/* unavailable or newer release; never mix versions */}}}));}
       const matches=await Promise.all(ASSETS.map(a=>cache.match(a)));
       event.ports[0].postMessage({ready:matches.every(Boolean),version:VERSION,available:matches.filter(Boolean).length,total:ASSETS.length});
     } catch {event.ports[0].postMessage({ready:false});}

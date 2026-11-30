@@ -83,7 +83,11 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   await modal(page);await click(page,'Prepare pilot');await page.getByText('Package saved and read back successfully.',{exact:true}).waitFor();await click(page,'Close');
   const cdp=await context.newCDPSession(page);
   await context.setOffline(true);
+  await page.waitForFunction(()=>!navigator.onLine);
   await cdp.send('Storage.clearDataForOrigin',{origin:new URL(url).origin,storageTypes:'cache_storage'});
+  // CDP clears actual origin cache storage; verify before triggering the readiness check.
+  const cacheEntries=await page.evaluate(async()=>{const keys=await caches.keys();return (await Promise.all(keys.map(async k=>(await (await caches.open(k)).keys()).length))).reduce((a,b)=>a+b,0);});
+  assert.equal(cacheEntries,0,'CacheStorage entries remain after browser clear');
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.getByText(/App offline: not verified/).waitFor();
   await page.getByText('No offline geographical coverage',{exact:true}).waitFor();

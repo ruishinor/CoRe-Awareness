@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {loadPilot,type StoredPilot} from './offlineStorage';
 type Shell={ready:boolean;version?:string;available?:number;total?:number};
 export function useOffline(){
@@ -7,14 +7,18 @@ export function useOffline(){
   const [stored,setStored]=useState<StoredPilot|null>(null);
   const [storageError,setStorageError]=useState('');
   const [shell,setShell]=useState<Shell>({ready:false});
+  const generation=useRef(0);
   const refresh=useCallback(async()=>{
-    try{setStored(await loadPilot());setStorageError('');}catch(e){setStored(null);setStorageError(e instanceof Error?e.message:'Geographical storage unavailable');}
+    const current=++generation.current;
+    const latest=()=>generation.current===current;
+    try{const data=await loadPilot();if(latest()){setStored(data);setStorageError('');}}catch(e){if(latest()){setStored(null);setStorageError(e instanceof Error?e.message:'Geographical storage unavailable');}}
+    if(!latest())return;
     const controller=navigator.serviceWorker?.controller;
     if(!controller){setShell({ready:false});return;}
     const channel=new MessageChannel();
-    const timer=window.setTimeout(()=>{channel.port1.close();setShell({ready:false});},3000);
-    channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();setShell(e.data?.ready===true?e.data:{ready:false});};
-    try{controller.postMessage('ca-shell-status',[channel.port2]);}catch{clearTimeout(timer);channel.port1.close();setShell({ready:false});}
+    const timer=window.setTimeout(()=>{channel.port1.close();if(latest())setShell({ready:false});},8000);
+    channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(latest())setShell(e.data?.ready===true?e.data:{ready:false});};
+    try{controller.postMessage({type:'ca-shell-status',repair:navigator.onLine},[channel.port2]);}catch{clearTimeout(timer);channel.port1.close();if(latest())setShell({ready:false});}
   },[]);
   useEffect(()=>{
     const network=()=>{setOnline(navigator.onLine);if(!navigator.onLine)setLocalMap(true);void refresh();};
