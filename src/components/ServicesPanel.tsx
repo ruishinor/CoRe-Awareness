@@ -15,7 +15,7 @@ export function ServicesPanel(p:Props){
  <p>Write your own summary of public information. Do not include private account or customer details. Nothing is fetched or verified.</p>
  <label>Public source URL<input className={input} type="url" required maxLength={500} value={url} onChange={e=>setUrl(e.target.value)}/></label>
  <label>Report title<input className={input} required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)}/></label>
- <label>Reported status<select className={input} value={status} onChange={e=>setStatus(e.target.value as ReportStatus)}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
+ <label htmlFor="service-report-status">Reported status</label><select id="service-report-status" className={input} value={status} onChange={e=>setStatus(e.target.value as ReportStatus)}>{statuses.map(s=><option key={s}>{s}</option>)}</select>
  <label>Your summary<textarea className={input} rows={3} maxLength={800} value={summary} onChange={e=>setSummary(e.target.value)}/></label>
  <p>{p.mapCenter?'Approximate location at map centre: '+p.mapCenter.lat.toFixed(5)+', '+p.mapCenter.lng.toFixed(5):'Map centre unavailable.'} This is your placement, not an official affected area.</p>
  {error&&<p role="alert" className="text-red-200">{error}</p>}
@@ -25,7 +25,7 @@ export function ServicesPanel(p:Props){
  <div className="flex flex-wrap gap-1">{visible.map(m=><button key={m.id} className={button} aria-pressed={ids.includes(m.id)} onClick={()=>setIds(v=>v.includes(m.id)?v.filter(id=>id!==m.id):[...v,m.id])}>{ids.includes(m.id)?'✓ ':''}{m.name} ({m.id})</button>)}</div>
  {!visible.length&&<p>No matching pilot municipality.</p>}
  <p className="text-sm">Choose one or more municipalities. This is not a boundary or provider-coverage lookup. National provider links are always included.</p>
- <label>Service<select className={input} value={category} onChange={e=>setCategory(e.target.value as Category|'all')}><option value="all">All services</option>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+ <label htmlFor="service-category">Service</label><select id="service-category" className={input} value={category} onChange={e=>setCategory(e.target.value as Category|'all')}><option value="all">All services</option>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
  <ul className="space-y-2">{relevantSources(ids,category).map(s=><li key={s.id} className="border border-zinc-700 rounded-lg p-3 space-y-1"><strong>{s.provider} · {s.label}</strong><p className="text-sm">{s.limitations}</p><p className="text-xs">Directory checked {s.reviewed} · live status unknown</p><div className="flex flex-wrap gap-2"><a className={button} href={s.url} target="_blank" rel="noopener noreferrer">Open official source</a><button className={button} onClick={()=>{setSource(s);setTitle('');setSummary('');setUrl(s.url);setStatus('reported outage');setError('');}}>Record report</button></div></li>)}</ul>
  {!relevantSources(ids,category).length&&<p>No matching directory entries. Select a municipality or different service.</p>}
  </>}
