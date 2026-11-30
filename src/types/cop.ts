@@ -50,7 +50,7 @@ export interface OperationalSector {
   name: string;
   status: 'cleared' | 'in_progress' | 'unsearched';
   coordinates: [number, number][]; // [lat, lng] array
-  areaKm2: number;
+  areaKm2: number | null;
   assignedTeam: string;
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
   notes: string;
@@ -67,9 +67,8 @@ export interface CalculatedRoute {
   targetMarkerId?: string;
   points: [number, number][]; // [lat, lng]
   distanceMeters: number;
-  durationMinutes: number;
-  elevationGainMeters: number;
-  profile: ElevationNode[];
+  bearingDeg: number | null;
+  origin: 'demo' | 'device';
 }
 
 export type MapTileMode = 'dark' | 'topo' | 'osm' | 'offline_cached';

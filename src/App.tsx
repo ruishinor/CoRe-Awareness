@@ -26,7 +26,7 @@ import {
   INITIAL_SECTORS, 
   INITIAL_CHAT 
 } from './data/initialData';
-import { generateTerrainRoute, formatCoordinates } from './utils/geoUtils';
+import { calculateDirectLine, formatCoordinates } from './utils/geoUtils';
 import { startSosAlarm, stopSosAlarm, playRadioChirp } from './utils/audioAlert';
 import { TopStatusBar } from './components/TopStatusBar';
 import { TacticalMap } from './components/TacticalMap';
@@ -39,28 +39,28 @@ import { AndroidCodeModal } from './components/AndroidCodeModal';
 
 export default function App() {
   // User Telemetry State
-  const [userLocation, setUserLocation] = useState({
+  const [userLocation, setUserLocation] = useState<{lat: number; lng: number; altitude: number | null; accuracy: number | null; source: 'demo' | 'device'}>({
     lat: BASE_OPERATIONAL_CENTER[0],
     lng: BASE_OPERATIONAL_CENTER[1],
-    altitude: 260,
-    accuracy: 3.5,
+    altitude: null,
+    accuracy: null,
+    source: 'demo',
   });
-  const [callsign] = useState('ALPHA-1 (Me)');
-  const [batteryLevel, setBatteryLevel] = useState(88);
-  const [isMqttConnected, setIsMqttConnected] = useState(true);
+  const [callsign] = useState('ALPHA-1 (local)');
+  const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
   const [isSosActive, setIsSosActive] = useState(false);
 
   // Common Operating Picture State
   const [markers, setMarkers] = useState<MapMarker[]>(INITIAL_MARKERS);
-  const [peers, setPeers] = useState<PeerLocation[]>(INITIAL_PEERS);
+  const [peers] = useState<PeerLocation[]>(INITIAL_PEERS);
   const [sectors, setSectors] = useState<OperationalSector[]>(INITIAL_SECTORS);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT);
   const [activeRoute, setActiveRoute] = useState<CalculatedRoute | null>(null);
 
   // Map & Orientation State
   const [tileMode, setTileMode] = useState<MapTileMode>('dark');
-  const [isCompassMode, setIsCompassMode] = useState(false);
-  const [compassHeading, setCompassHeading] = useState(38);
+  const isCompassMode = false;
+  const compassHeading = null;
   const [centerTrigger, setCenterTrigger] = useState(0);
 
   // UI Modal / Bottom Sheet States
@@ -82,12 +82,13 @@ export default function App() {
           setUserLocation({
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
-            altitude: pos.coords.altitude || 260,
-            accuracy: pos.coords.accuracy || 3.5,
+            altitude: Number.isFinite(pos.coords.altitude) ? pos.coords.altitude : null,
+            accuracy: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null,
+            source: 'device',
           });
         },
         (err) => {
-          console.warn('Geolocation unavailable, defaulting to operational SAR area', err);
+          setUserLocation({ lat: BASE_OPERATIONAL_CENTER[0], lng: BASE_OPERATIONAL_CENTER[1], altitude: null, accuracy: null, source: 'demo' });
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
       );
@@ -109,64 +110,15 @@ export default function App() {
     }
   }, []);
 
-  // Device Orientation sensor for Compass Mode
-  useEffect(() => {
-    const handleOrientation = (e: DeviceOrientationEvent) => {
-      if (e.alpha !== null) {
-        setCompassHeading(Math.round(e.alpha));
-      }
-    };
-    if (window.DeviceOrientationEvent) {
-      window.addEventListener('deviceorientation', handleOrientation);
-    }
-    return () => {
-      window.removeEventListener('deviceorientation', handleOrientation);
-    };
-  }, []);
+  // Peers are static demonstration fixtures.
 
-  // Simulated Blue Force Tracking Peer Updates (MQTT Heartbeat stream)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setPeers((prevPeers) =>
-        prevPeers.map((peer) => {
-          // Micro-movement jitter to simulate live foot & drone patrols
-          const deltaLat = (Math.random() - 0.5) * 0.0003;
-          const deltaLng = (Math.random() - 0.5) * 0.0003;
-          return {
-            ...peer,
-            latitude: +(peer.latitude + deltaLat).toFixed(6),
-            longitude: +(peer.longitude + deltaLng).toFixed(6),
-            timestamp: Date.now(),
-          };
-        })
-      );
-    }, 4000); // 4-second BFT stream
-    return () => clearInterval(interval);
-  }, []);
-
-  // Toggle Emergency SOS Beacon
+  // Local-only alarm; no message or coordinate transmission.
   const handleToggleSos = useCallback(() => {
-    setIsSosActive((prev) => {
-      const next = !prev;
-      if (next) {
-        startSosAlarm();
-        playRadioChirp(true);
-        // Transmit high-priority emergency broadcast
-        const emergencyMsg: ChatMessage = {
-          id: `sos-${Date.now()}`,
-          senderUid: 'alpha-1',
-          callsign: 'ALPHA-1 (Me)',
-          message: `🚨 MAYDAY / EMERGENCY BEACON ACTIVATED at ${formatCoordinates(userLocation.lat, userLocation.lng)}! Immediate assistance requested.`,
-          timestamp: Date.now(),
-          isEmergency: true,
-        };
-        setChatMessages((msgs) => [...msgs, emergencyMsg]);
-      } else {
-        stopSosAlarm();
-      }
-      return next;
-    });
-  }, [userLocation]);
+    if (isSosActive) stopSosAlarm();
+    else startSosAlarm();
+    setIsSosActive(!isSosActive);
+  }, [isSosActive]);
+  useEffect(() => () => { stopSosAlarm(); }, []);
 
   // Center Map on User
   const handleCenterUser = useCallback(() => {
@@ -198,11 +150,11 @@ export default function App() {
       setMarkers((prev) => [newMarker, ...prev]);
       setPendingDropCoords(null);
 
-      // Auto-broadcast marker drop on chat
+      // Record marker creation in local demo log
       const chatAlert: ChatMessage = {
         id: `c-drop-${Date.now()}`,
         senderUid: 'alpha-1',
-        callsign: 'ALPHA-1 (Me)',
+        callsign: 'ALPHA-1 (local)',
         message: `Dropped ${type.replace('_', ' ')} marker: "${remarks}" at ${formatCoordinates(pendingDropCoords.lat, pendingDropCoords.lng)}`,
         timestamp: Date.now(),
         isEmergency: type === 'HAZARD' || type === 'VICTIM',
@@ -227,16 +179,15 @@ export default function App() {
       const start: [number, number] = [userLocation.lat, userLocation.lng];
       const end: [number, number] = [marker.latitude, marker.longitude];
 
-      const routeData = generateTerrainRoute(start, end, userLocation.altitude);
+      const routeData = calculateDirectLine(start, end);
       const calcRoute: CalculatedRoute = {
         id: `route-${marker.id}`,
-        name: `Route to ${marker.type.replace('_', ' ')}`,
+        name: `Direct line to ${marker.type.replace('_', ' ')}`,
         targetMarkerId: marker.id,
         points: routeData.points,
         distanceMeters: routeData.distanceMeters,
-        durationMinutes: routeData.durationMinutes,
-        elevationGainMeters: routeData.elevationGainMeters,
-        profile: routeData.profile,
+        bearingDeg: routeData.bearingDeg,
+        origin: userLocation.source,
       };
 
       setActiveRoute(calcRoute);
@@ -257,15 +208,14 @@ export default function App() {
       const start: [number, number] = [userLocation.lat, userLocation.lng];
       const end: [number, number] = [centerLat, centerLng];
 
-      const routeData = generateTerrainRoute(start, end, userLocation.altitude);
+      const routeData = calculateDirectLine(start, end);
       const calcRoute: CalculatedRoute = {
         id: `route-${sector.id}`,
-        name: `Route to ${sector.name}`,
+        name: `Direct line to ${sector.name}`,
         points: routeData.points,
         distanceMeters: routeData.distanceMeters,
-        durationMinutes: routeData.durationMinutes,
-        elevationGainMeters: routeData.elevationGainMeters,
-        profile: routeData.profile,
+        bearingDeg: routeData.bearingDeg,
+        origin: userLocation.source,
       };
 
       setActiveRoute(calcRoute);
@@ -282,7 +232,7 @@ export default function App() {
       const msg: ChatMessage = {
         id: `c-${Date.now()}`,
         senderUid: 'alpha-1',
-        callsign: 'ALPHA-1 (Me)',
+        callsign: 'ALPHA-1 (local)',
         message: text,
         timestamp: Date.now(),
         isEmergency,
@@ -290,21 +240,6 @@ export default function App() {
 
       setChatMessages((prev) => [...prev, msg]);
 
-      // Simulated remote response from command if critical
-      if (isEmergency) {
-        setTimeout(() => {
-          const reply: ChatMessage = {
-            id: `reply-${Date.now()}`,
-            senderUid: 'hq-01',
-            callsign: 'HQ-COMMAND',
-            message: `Copy emergency "${text}". RESCUE-4 dispatched to your coordinate. Standby on channel.`,
-            timestamp: Date.now(),
-            isEmergency: false,
-          };
-          setChatMessages((prev) => [...prev, reply]);
-          playRadioChirp(false);
-        }, 2500);
-      }
     },
     []
   );
@@ -320,30 +255,29 @@ export default function App() {
     []
   );
 
-  // Import Custom GeoJSON Operational Sectors
-  const handleImportCustomGeoJson = useCallback((fileName: string, data: any) => {
-    try {
-      if (data && data.features) {
-        const newSectors: OperationalSector[] = data.features.map((f: any, idx: number) => {
-          const coords = f.geometry?.coordinates?.[0]?.map((pt: [number, number]) => [pt[1], pt[0]]) || [];
-          return {
-            id: `imported-${Date.now()}-${idx}`,
-            name: f.properties?.name || f.properties?.sector_id || `Imported Sector ${idx + 1}`,
-            status: f.properties?.status || 'in_progress',
-            coordinates: coords,
-            areaKm2: +(Math.random() * 2 + 1).toFixed(1),
-            assignedTeam: f.properties?.assigned_team || 'Field SAR Team',
-            priority: 'HIGH',
-            notes: f.properties?.notes || `Imported from ${fileName}`,
-          };
-        });
-        if (newSectors.length > 0) {
-          setSectors((prev) => [...newSectors, ...prev]);
-        }
-      }
-    } catch (e) {
-      console.error('Failed to import GeoJSON', e);
+  // Accept bounded single-ring polygons; never invent area or assignment.
+  const handleImportCustomGeoJson = useCallback((fileName: string, data: unknown): number => {
+    if (!data || typeof data !== 'object') return 0;
+    const collection = data as {type?: unknown; features?: unknown};
+    if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features) || collection.features.length > 500) return 0;
+    const newSectors: OperationalSector[] = [];
+    for (const [idx, f] of collection.features.entries()) {
+      if (!f || f.type !== 'Feature' || f.geometry?.type !== 'Polygon' || !Array.isArray(f.geometry.coordinates) || f.geometry.coordinates.length !== 1) continue;
+      const ring = f.geometry.coordinates[0];
+      if (!Array.isArray(ring) || ring.length < 4 || ring.length > 10000 || !ring.every((pt: unknown) => Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === 'number' && typeof pt[1] === 'number' && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) && Math.abs(pt[0]) <= 180 && Math.abs(pt[1]) <= 90)) continue;
+      if (ring[0][0] !== ring[ring.length-1][0] || ring[0][1] !== ring[ring.length-1][1]) continue;
+      const p = f.properties ?? {};
+      const plain = (value: unknown, fallback: string) => typeof value === 'string' ? value.slice(0, 2000) : fallback;
+      newSectors.push({
+        id: 'imported-' + Date.now() + '-' + idx, name: plain(p.name ?? p.sector_id, 'Imported sector ' + (idx+1)),
+        status: ['cleared', 'in_progress', 'unsearched'].includes(p.status) ? p.status : 'unsearched',
+        coordinates: ring.map((pt: number[]) => [pt[1], pt[0]] as [number, number]),
+        areaKm2: null, assignedTeam: plain(p.assigned_team, 'Unassigned'), priority: 'MEDIUM',
+        notes: plain(p.notes, 'Imported from ' + fileName),
+      });
     }
+    if (newSectors.length) setSectors(prev => [...newSectors, ...prev]);
+    return newSectors.length;
   }, []);
 
   // Export COP Snapshot as GeoJSON
@@ -351,7 +285,9 @@ export default function App() {
     const copSnapshot = {
       type: 'FeatureCollection',
       metadata: {
-        operation: 'TIMBER-SHIELD',
+        operation: 'TIMBER-SHIELD (demonstration)',
+        demonstration: true,
+        peerTelemetry: 'synthetic',
         exportedAt: new Date().toISOString(),
         author: callsign,
       },
@@ -392,6 +328,7 @@ export default function App() {
           type: 'Feature',
           properties: {
             callsign: p.callsign,
+            simulated: true,
             role: p.role,
             battery: p.batteryLevel,
             isEmergency: p.isEmergency,
@@ -408,7 +345,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `CivOp-COP-Snapshot-${Date.now()}.geojson`;
+    a.download = `Core-Awareness-demo-snapshot-${Date.now()}.geojson`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -420,7 +357,8 @@ export default function App() {
       {/* Top High-Contrast Tactical Status Bar */}
       <TopStatusBar
         callsign={callsign}
-        isMqttConnected={isMqttConnected}
+        locationSource={userLocation.source}
+        altitudeMeters={userLocation.altitude}
         batteryLevel={batteryLevel}
         accuracyMeters={userLocation.accuracy}
         isSosActive={isSosActive}
@@ -433,7 +371,7 @@ export default function App() {
       />
 
       {/* Main Interactive Map Canvas */}
-      <main className="relative flex-1 w-full min-h-0 overflow-hidden">
+      <main className="relative isolate flex-1 w-full min-h-0 overflow-hidden">
         <TacticalMap
           userLocation={userLocation}
           peers={peers}
@@ -458,25 +396,12 @@ export default function App() {
           {activeRoute && (
             <button
               onClick={() => setIsElevationOpen(true)}
-              title="View 3D Terrain Elevation Profile"
+              title="View direct distance and bearing"
               className="w-13 h-13 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl shadow-indigo-950/50 flex items-center justify-center transition-transform active:scale-95 border border-indigo-400/50"
             >
               <Mountain className="w-6 h-6" />
             </button>
           )}
-
-          {/* Compass / Navigation Heading Toggle FAB */}
-          <button
-            onClick={() => setIsCompassMode((c) => !c)}
-            title={isCompassMode ? "Compass Navigation Mode Active" : "Enable Compass Heading"}
-            className={`w-13 h-13 rounded-2xl border flex items-center justify-center shadow-xl transition-all active:scale-95 ${
-              isCompassMode
-                ? 'bg-sky-500 text-zinc-950 border-white ring-2 ring-sky-400'
-                : 'bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 border-zinc-700'
-            }`}
-          >
-            <Compass className={`w-6 h-6 ${isCompassMode ? 'animate-spin' : ''}`} style={{ animationDuration: '8s' }} />
-          </button>
 
           {/* Open Low-Bandwidth Chat FAB */}
           <button
@@ -484,7 +409,7 @@ export default function App() {
               setIsChatOpen(true);
               setUnreadChatCount(0);
             }}
-            title="Broadcast Comms Channel"
+            title="Local demonstration message log"
             className="relative w-13 h-13 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-100 border border-zinc-700 shadow-xl flex items-center justify-center transition-transform active:scale-95"
           >
             <MessageSquare className="w-6 h-6 text-sky-400" />
@@ -498,7 +423,7 @@ export default function App() {
           {/* Center Location FAB */}
           <button
             onClick={handleCenterUser}
-            title="Center Map on Alpha-1"
+            title="Center map on device fix or demonstration origin"
             className="w-13 h-13 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-100 border border-zinc-700 shadow-xl flex items-center justify-center transition-transform active:scale-95"
           >
             <Navigation className="w-6 h-6 text-emerald-400" />
@@ -507,7 +432,7 @@ export default function App() {
           {/* Drop Operational Pin FAB */}
           <button
             onClick={() => setPendingDropCoords({ lat: userLocation.lat, lng: userLocation.lng })}
-            title="Drop Operational Marker at Current Position"
+            title="Drop marker at device fix or demonstration origin"
             className="w-14 h-14 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white shadow-2xl shadow-sky-950/60 flex items-center justify-center transition-all active:scale-95 border-2 border-sky-400"
           >
             <Plus className="w-8 h-8" />
@@ -516,14 +441,15 @@ export default function App() {
           {/* Emergency SOS Panic Beacon FAB (Extra Large 64dp for Instant Emergency Access) */}
           <button
             onClick={handleToggleSos}
-            title={isSosActive ? "DEACTIVATE SOS BEACON" : "EMERGENCY SOS BEACON"}
+            title={isSosActive ? "Stop local demo alarm" : "Start local demo alarm — no transmission"}
+            aria-label={isSosActive ? "Stop local demo alarm" : "Start local demo alarm — no transmission"}
             className={`w-16 h-16 rounded-full flex items-center justify-center transition-all active:scale-90 shadow-2xl border-4 ${
               isSosActive
                 ? 'bg-red-600 text-white border-white animate-bounce ring-8 ring-red-600/40'
                 : 'bg-red-700 hover:bg-red-600 text-white border-red-400 ring-4 ring-red-950/50'
             }`}
           >
-            <AlertOctagon className="w-8 h-8 stroke-[2.5]" />
+            <div className="flex flex-col items-center"><AlertOctagon className="w-6 h-6 stroke-[2.5]" /><span className="text-[9px] font-bold">LOCAL</span></div>
           </button>
         </div>
 
@@ -531,26 +457,15 @@ export default function App() {
         <div className="absolute bottom-6 left-5 z-[1000] pointer-events-auto hidden sm:flex flex-col gap-2">
           <div className="bg-zinc-950/90 backdrop-blur-md border border-zinc-800/80 rounded-xl p-3 shadow-lg max-w-[260px] text-xs font-mono">
             <div className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider mb-1 flex items-center justify-between">
-              <span>ACTIVE DISASTER SECTORS</span>
+              <span>DEMONSTRATION SECTORS</span>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </div>
             <div className="space-y-1 text-[11px] text-zinc-300">
-              <div className="flex justify-between">
-                <span>Sector Alpha</span>
-                <span className="text-emerald-400 font-bold">CLEARED</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Sector Bravo</span>
-                <span className="text-amber-400 font-bold">IN PROGRESS</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Sector Charlie</span>
-                <span className="text-red-400 font-bold">UNSEARCHED</span>
-              </div>
+              {sectors.slice(0, 5).map(sector => <div key={sector.id} className="flex justify-between gap-2"><span>{sector.name}</span><span>{sector.status.replace('_', ' ')}</span></div>)}
             </div>
             <div className="mt-2 pt-2 border-t border-zinc-800 text-[10px] text-zinc-400 flex items-center gap-1">
               <Info className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <span>Tap sector to inspect or route</span>
+              <span>Tap sector to inspect or measure</span>
             </div>
           </div>
         </div>

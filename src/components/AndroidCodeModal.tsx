@@ -69,14 +69,14 @@ export const AndroidCodeModal: React.FC<AndroidCodeModalProps> = ({ onClose }) =
       });
 
       // Add gradle wrapper properties and root settings.gradle.kts
-      zip.file('settings.gradle.kts', `rootProject.name = "CivTak"\ninclude(":app")\n`);
+      zip.file('settings.gradle.kts', `rootProject.name = "CoreAwareness"\ninclude(":app")\n`);
       zip.file('gradle.properties', `org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nandroid.enableJetifier=false\n`);
 
       const content = await zip.generateAsync({ type: 'blob' });
       const url = URL.createObjectURL(content);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'CivTak-Android-Scaffold.zip';
+      link.download = 'Core-Awareness-Android-Scaffold.zip';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -103,14 +103,14 @@ export const AndroidCodeModal: React.FC<AndroidCodeModalProps> = ({ onClose }) =
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-zinc-100 font-sans">
-                  CivTak Android Architecture & Scaffold
+                  Core Awareness Android source scaffold
                 </h2>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800 font-semibold">
                   Kotlin • Compose • OSMDroid
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
-                Civilian ATAK Alternative for NGO Responders & Team Rubicon
+                Incomplete, unbuilt example — transport and automatic tracking disabled
               </p>
             </div>
           </div>

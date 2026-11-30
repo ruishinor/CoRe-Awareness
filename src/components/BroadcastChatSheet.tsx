@@ -68,13 +68,13 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm text-zinc-100">Broadcast Channel</h3>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
-                  MQTT QoS 1
+                <h3 className="font-bold text-sm text-zinc-100">Demo message log</h3>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
+                  LOCAL ONLY
                 </span>
               </div>
               <div className="text-[10px] font-mono text-zinc-400">
-                TOPIC: civtak/ops/alpha/chat
+                No messages are transmitted; example entries are fictional.
               </div>
             </div>
           </div>
@@ -90,7 +90,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
         <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-zinc-950/40">
           {messages.length === 0 ? (
             <div className="text-center py-10 text-zinc-500 text-xs font-mono">
-              No tactical broadcast messages yet. All clear on channel.
+              No local entries yet.
             </div>
           ) : (
             messages.map((msg) => {
@@ -101,7 +101,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
                   className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                 >
                   <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] font-mono text-zinc-400">
-                    <span className="font-bold text-zinc-300">{msg.callsign}</span>
+                    <span className="font-bold text-zinc-300">{isMine ? msg.callsign + ' — not sent' : msg.callsign + ' — simulated'}</span>
                     <span className="text-[10px] opacity-60 flex items-center gap-0.5">
                       <Clock className="w-2.5 h-2.5" />
                       {formatTime(msg.timestamp)}
@@ -120,7 +120,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
                     {msg.isEmergency && (
                       <div className="flex items-center gap-1 text-[11px] font-bold text-red-300 uppercase tracking-wider mb-1">
                         <AlertCircle className="w-3.5 h-3.5" />
-                        <span>EMERGENCY DISPATCH</span>
+                        <span>DEMO PRIORITY ENTRY</span>
                       </div>
                     )}
                     <p className="font-sans leading-relaxed text-[13px]">{msg.message}</p>
@@ -135,7 +135,7 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
         {/* Pre-canned Quick Messages (Minimum 48dp Touch Targets for Gloved Use) */}
         <div className="p-3 bg-zinc-950 border-t border-zinc-800">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-            Pre-Canned Tactical Comms (1-Tap Broadcast)
+            Quick local demonstration entries
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
             {PRE_CANNED_MESSAGES.map((canned, idx) => (
@@ -161,14 +161,14 @@ export const BroadcastChatSheet: React.FC<BroadcastChatSheetProps> = ({
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Type tactical broadcast..."
+              placeholder="Write a local demo entry..."
               className="flex-1 min-h-[48px] bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-sky-500"
             />
             <button
               type="submit"
               disabled={!inputText.trim()}
               className="min-h-[48px] min-w-[48px] bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-xl flex items-center justify-center transition-colors shadow-md"
-              title="Transmit Message"
+              title="Add local entry"
             >
               <Send className="w-5 h-5" />
             </button>

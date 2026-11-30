@@ -7,17 +7,17 @@ import {
   CalculatedRoute, 
   MapTileMode 
 } from '../types/cop';
-import { formatCoordinates, toSimulatedMGRS } from '../utils/geoUtils';
+import { formatCoordinates, escapeHtml } from '../utils/geoUtils';
 
 interface TacticalMapProps {
-  userLocation: { lat: number; lng: number; altitude: number; accuracy: number };
+  userLocation: { lat: number; lng: number; altitude: number | null; accuracy: number | null; source: 'demo' | 'device' };
   peers: PeerLocation[];
   markers: MapMarker[];
   sectors: OperationalSector[];
   activeRoute: CalculatedRoute | null;
   tileMode: MapTileMode;
   isCompassMode: boolean;
-  compassHeading: number;
+  compassHeading: number | null;
   isSosActive: boolean;
   centerTrigger?: number;
   onMapClickOrLongPress: (lat: number, lng: number) => void;
@@ -65,7 +65,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       center: [userLocation.lat, userLocation.lng],
       zoom: 15,
       zoomControl: false,
-      attributionControl: false,
+      attributionControl: true,
     });
 
     // Custom tactical dark zoom control on bottom left
@@ -75,6 +75,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     const tileUrl = getTileUrl(tileMode);
     const tileLayer = L.tileLayer(tileUrl, {
       maxZoom: 19,
+      attribution: getAttribution(tileMode),
       className: tileMode === 'dark' ? 'tactical-dark-tiles' : '',
     }).addTo(map);
 
@@ -143,6 +144,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     const newUrl = getTileUrl(tileMode);
     const newLayer = L.tileLayer(newUrl, {
       maxZoom: 19,
+      attribution: getAttribution(tileMode),
       className: tileMode === 'dark' ? 'tactical-dark-tiles' : '',
     }).addTo(mapInstanceRef.current);
 
@@ -166,7 +168,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     const userLatLng = L.latLng(userLocation.lat, userLocation.lng);
 
     // Update accuracy halo
-    if (!accuracyCircleRef.current) {
+    if (userLocation.accuracy === null) {
+      accuracyCircleRef.current?.remove();
+      accuracyCircleRef.current = null;
+    } else if (!accuracyCircleRef.current) {
       accuracyCircleRef.current = L.circle(userLatLng, {
         radius: userLocation.accuracy,
         color: isSosActive ? '#ef4444' : '#38bdf8',
@@ -192,7 +197,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           ▲
         </div>
         <div class="absolute -bottom-5 whitespace-nowrap bg-zinc-950/90 border border-zinc-700 text-zinc-100 px-1.5 py-0.5 rounded text-[10px] font-mono shadow-sm">
-          ALPHA-1 (Me)
+          ${userLocation.source === 'demo' ? 'DEMO ORIGIN — no fix' : 'DEVICE FIX (local)'}
         </div>
       </div>
     `;
@@ -239,8 +244,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       });
 
       polygon.bindTooltip(
-        `<div class="font-mono text-xs font-bold text-zinc-100">${sec.name}</div>
-         <div class="text-[10px] uppercase text-zinc-400">Status: <span style="color:${color}">${sec.status.replace('_', ' ')}</span></div>`,
+        `<div class="font-mono text-xs font-bold text-zinc-100">${escapeHtml(sec.name)}</div>
+         <div class="text-[10px] uppercase text-zinc-400">Status: <span style="color:${color}">${escapeHtml(sec.status.replace('_', ' '))}</span></div>`,
         { sticky: true, className: 'tactical-tooltip' }
       );
 
@@ -263,7 +268,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       });
 
       routeLine.bindTooltip(
-        `Route: ${(activeRoute.distanceMeters / 1000).toFixed(2)} km (~${activeRoute.durationMinutes} min)`,
+        `Direct line: ${(activeRoute.distanceMeters / 1000).toFixed(2)} km (${activeRoute.origin} origin; not a route)`,
         { sticky: true, className: 'tactical-tooltip' }
       );
 
@@ -297,7 +302,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             ${isPeerSos ? 'SOS' : '●'}
           </div>
           <div class="mt-1 bg-zinc-900/90 border border-zinc-700 text-zinc-200 px-1.5 py-0.5 rounded text-[9px] font-mono shadow whitespace-nowrap">
-            ${peer.callsign} [${peer.batteryLevel}%]
+            DEMO · ${escapeHtml(peer.callsign)}
           </div>
         </div>
       `;
@@ -312,13 +317,13 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       const peerMarker = L.marker([peer.latitude, peer.longitude], { icon: peerIcon });
       peerMarker.bindPopup(
         `<div class="p-1 text-zinc-200 font-sans">
-          <div class="font-bold text-sm text-sky-400">${peer.callsign}</div>
-          <div class="text-xs text-zinc-400">${peer.role}</div>
+          <div class="font-bold text-sm text-sky-400">DEMO · ${escapeHtml(peer.callsign)}</div>
+          <div class="text-xs text-zinc-400">${escapeHtml(peer.role)}</div>
           <div class="mt-2 text-xs font-mono space-y-0.5 border-t border-zinc-700 pt-1">
-            <div>GPS: ${formatCoordinates(peer.latitude, peer.longitude)}</div>
-            <div>Grid: ${toSimulatedMGRS(peer.latitude, peer.longitude)}</div>
-            <div>Acc: ±${peer.accuracy}m | Alt: ${peer.altitude}m</div>
-            <div>Battery: ${peer.batteryLevel}% | Speed: ${peer.speedKmh ?? 0} km/h</div>
+            <div>Simulated position: ${formatCoordinates(peer.latitude, peer.longitude)}</div>
+
+            <div>Simulated acc: ±${peer.accuracy}m | Alt: ${peer.altitude}m</div>
+            <div>Simulated battery: ${peer.batteryLevel}% | Speed: ${peer.speedKmh ?? 'unknown'} km/h</div>
           </div>
         </div>`,
         { className: 'tactical-popup' }
@@ -367,21 +372,21 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             <span class="font-bold text-sm flex items-center gap-1.5" style="color: ${config.hexColor}">
               <span>${config.icon}</span> ${config.label}
             </span>
-            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">${marker.createdBy}</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">${escapeHtml(marker.createdBy)}</span>
           </div>
 
-          <p class="mt-2 text-zinc-300 text-xs leading-relaxed">${marker.remarks || 'No remarks recorded.'}</p>
+          <p class="mt-2 text-zinc-300 text-xs leading-relaxed">${escapeHtml(marker.remarks || 'No remarks recorded.') }</p>
 
           <div class="mt-2 text-[10px] font-mono text-zinc-400 space-y-0.5 bg-zinc-950/60 p-1.5 rounded">
             <div>${formatCoordinates(marker.latitude, marker.longitude)}</div>
-            <div>${toSimulatedMGRS(marker.latitude, marker.longitude)}</div>
+
           </div>
 
           <div class="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-zinc-800">
-            <button id="btn-route-${marker.id}" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-medium py-1.5 px-2 rounded text-[11px] transition-colors flex items-center justify-center gap-1">
-              🧭 Navigate
+            <button data-action="measure" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-medium py-1.5 px-2 rounded text-[11px] transition-colors flex items-center justify-center gap-1">
+              Measure direct line
             </button>
-            <button id="btn-del-${marker.id}" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 py-1.5 px-2 rounded text-[11px] transition-colors">
+            <button data-action="delete" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-300 py-1.5 px-2 rounded text-[11px] transition-colors">
               ✕
             </button>
           </div>
@@ -394,8 +399,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       });
 
       m.on('popupopen', () => {
-        const routeBtn = document.getElementById(`btn-route-${marker.id}`);
-        const delBtn = document.getElementById(`btn-del-${marker.id}`);
+        const routeBtn = popupContent.querySelector<HTMLButtonElement>('[data-action="measure"]');
+        const delBtn = popupContent.querySelector<HTMLButtonElement>('[data-action="delete"]');
         if (routeBtn) {
           routeBtn.onclick = () => {
             onRouteToMarker(marker);
@@ -420,7 +425,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         ref={mapContainerRef} 
         className="w-full h-full bg-zinc-950" 
         style={{
-          transform: isCompassMode ? `rotate(${360 - compassHeading}deg)` : 'none',
+          transform: 'none',
           transition: isCompassMode ? 'transform 0.15s ease-out' : 'none',
         }}
       />
@@ -436,7 +441,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       <div className="absolute top-3 left-3 z-[1000] pointer-events-none flex flex-col items-center">
         <div 
           className="w-11 h-11 rounded-full bg-zinc-950/85 backdrop-blur border border-zinc-700 shadow-lg flex items-center justify-center transition-transform"
-          style={{ transform: `rotate(${compassHeading}deg)` }}
+          style={{ transform: 'none' }}
         >
           <div className="flex flex-col items-center text-[10px] font-bold">
             <span className="text-red-500">N</span>
@@ -444,12 +449,17 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           </div>
         </div>
         <span className="mt-1 text-[10px] font-mono text-zinc-400 bg-zinc-950/80 px-1.5 py-0.5 rounded border border-zinc-800">
-          {Math.round(compassHeading)}° {getCardinalDirection(compassHeading)}
+          North-up · heading unknown
         </span>
       </div>
     </div>
   );
 };
+
+function getAttribution(mode: MapTileMode): string {
+  const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  return mode === 'topo' ? osm + ' | SRTM | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA</a>)' : osm;
+}
 
 function getTileUrl(mode: MapTileMode): string {
   switch (mode) {

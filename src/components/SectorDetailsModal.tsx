@@ -79,7 +79,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
 
           <div className="flex items-center justify-between text-xs border-t border-zinc-800/80 pt-2">
             <span className="text-zinc-400">Search Grid Area</span>
-            <span className="font-mono text-zinc-200 font-semibold">{sector.areaKm2} km²</span>
+            <span className="font-mono text-zinc-200 font-semibold">{sector.areaKm2 === null ? 'Unknown' : sector.areaKm2 + ' km²'}</span>
           </div>
         </div>
 
@@ -138,7 +138,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
             className="flex-1 min-h-[44px] bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-md"
           >
             <Compass className="w-4 h-4" />
-            <span>Plot Route to Sector Center</span>
+            <span>Measure direct line to sector vertex average</span>
           </button>
           <button
             onClick={onClose}
