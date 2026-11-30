@@ -306,14 +306,13 @@ function LocalWorkspace() {
         onOpenOfflineManager={() => setIsOfflineOpen(true)}
         onOpenExportCop={handleExportCop}
         onCenterUser={handleCenterUser}
-      />
-
-      <div className="relative z-30 bg-zinc-900 px-3 py-1 text-sm flex flex-wrap gap-2 items-center">
-        <strong>{demo?'Read-only fictional demo':'Local workspace · one device'}</strong>
+        workspaceTools={<div className="border-t border-zinc-700 pt-2 text-sm flex flex-wrap gap-2 items-center">
         <button className="underline min-h-[44px]" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
         {!demo&&workspace.manualPosition&&<button className="underline min-h-[44px]" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
         {!demo&&<span>{workspace.markers.length} markers · {workspace.sectors.length} sectors · {workspace.changes.length} changes</span>}
-      </div>
+      </div>}
+      />
+
       {error&&!fieldOpen&&!pendingDropCoords&&!isChatOpen&&!isElevationOpen&&!isOfflineOpen&&!selectedSector&&!isAndroidCodeOpen&&<div role="alert" className="relative z-[1100] bg-red-950 text-red-100 p-2 text-xs">{error} <button className="underline" onClick={()=>location.reload()}>Reload</button></div>}
       {/* Main Interactive Map Canvas */}
       <main className="relative isolate flex-1 w-full min-h-[240px] overflow-hidden">
