@@ -6,7 +6,6 @@ import {
   Cross, 
   Droplet, 
   Package, 
-  Target, 
   X,
   MapPin
 } from 'lucide-react';
@@ -77,7 +76,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
   {
     type: 'RALLY',
     label: 'Rally Point',
-    icon: <Target className="w-7 h-7" />,
+    icon: <MapPin className="w-7 h-7" />,
     bgClass: 'bg-purple-950/50 hover:bg-purple-900/60',
     borderClass: 'border-purple-600',
     textClass: 'text-purple-400',
@@ -87,7 +86,7 @@ const MARKER_OPTIONS: MarkerOption[] = [
 interface MarkerSelectionSheetProps {
   coordinates: { lat: number; lng: number };
   onClose: () => void;
-  onDropMarker: (type: MarkerType, remarks: string) => void;
+  onDropMarker: (type: MarkerType, remarks: string) => boolean;
 }
 
 export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
@@ -109,8 +108,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
   };
 
   const handleConfirm = () => {
-    onDropMarker(selectedType, remarks.trim() || `${selectedType.replace('_', ' ')} waypoint`);
-    onClose();
+    if(onDropMarker(selectedType, remarks.trim() || `${selectedType.replace('_', ' ')} waypoint`))onClose();
   };
 
   return (
@@ -126,7 +124,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
               <MapPin className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-zinc-100">Confirm marker at crosshair</h2>
+              <h2 className="text-base font-bold text-zinc-100">Confirm marker at selected location</h2>
               <div className="text-[11px] font-mono text-zinc-400">
                 {formatCoordinates(coordinates.lat, coordinates.lng)}
               </div>
@@ -225,7 +223,7 @@ export const MarkerSelectionSheet: React.FC<MarkerSelectionSheetProps> = ({
             onClick={handleConfirm}
             className="flex-1 min-h-[48px] bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-sm transition-colors shadow-lg shadow-sky-900/30 flex items-center justify-center gap-2"
           >
-            <span>Add local demonstration marker</span>
+            <span>Save local marker</span>
           </button>
         </div>
       </div>

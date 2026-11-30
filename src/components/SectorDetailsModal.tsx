@@ -4,6 +4,8 @@ import { Shield, Users, CheckCircle2, AlertCircle, Compass, X } from 'lucide-rea
 
 interface SectorDetailsModalProps {
   sector: OperationalSector;
+  demo:boolean;
+  onDelete:(id:string)=>void;
   onClose: () => void;
   onUpdateStatus: (sectorId: string, newStatus: 'cleared' | 'in_progress' | 'unsearched') => void;
   onRouteToSector: (sector: OperationalSector) => void;
@@ -11,6 +13,8 @@ interface SectorDetailsModalProps {
 
 export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
   sector,
+  demo,
+  onDelete,
   onClose,
   onUpdateStatus,
   onRouteToSector,
@@ -91,14 +95,16 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
           <p className="text-xs text-zinc-300 leading-relaxed font-sans">{sector.notes}</p>
         </div>
 
+        <p className="text-xs text-zinc-400 mt-2">{sector.observation?sector.observation.source+' · '+sector.observation.creator+' · modified '+new Date(sector.observation.modifiedAt).toISOString()+' · unverified':'Simulated example'}</p>
+        {!demo&&<button className="text-red-300 underline text-xs self-start mt-2" onClick={()=>onDelete(sector.id)}>Delete sector</button>}
         {/* Status Update Quick Toggles */}
         <div className="mt-4">
           <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider block mb-2">
-            Update sector status (local demonstration only)
+            {demo?'Fictional sector — read only':'Update sector status (local only)'}
           </label>
           <div className="grid grid-cols-3 gap-2">
             <button
-              onClick={() => onUpdateStatus(sector.id, 'cleared')}
+              disabled={demo} onClick={() => onUpdateStatus(sector.id, 'cleared')}
               className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
                 sector.status === 'cleared'
                   ? 'bg-emerald-600 text-white border-emerald-400'
@@ -108,7 +114,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
               ✓ Cleared
             </button>
             <button
-              onClick={() => onUpdateStatus(sector.id, 'in_progress')}
+              disabled={demo} onClick={() => onUpdateStatus(sector.id, 'in_progress')}
               className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
                 sector.status === 'in_progress'
                   ? 'bg-amber-600 text-zinc-950 border-amber-400'
@@ -118,7 +124,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
               ⏳ Active
             </button>
             <button
-              onClick={() => onUpdateStatus(sector.id, 'unsearched')}
+              disabled={demo} onClick={() => onUpdateStatus(sector.id, 'unsearched')}
               className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
                 sector.status === 'unsearched'
                   ? 'bg-red-600 text-white border-red-400'

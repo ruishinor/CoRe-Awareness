@@ -37,24 +37,29 @@ import { OfflineManagerModal } from './components/OfflineManagerModal';
 import { SectorDetailsModal } from './components/SectorDetailsModal';
 import { AndroidCodeModal } from './components/AndroidCodeModal';
 
+import { useWorkspace } from './domain/useWorkspace';
+import { ACTOR, newId, observation, change, unavailable, locationStatus, type LocationState } from './domain/workspace';
+
+function downloadJson(data: unknown, name: string) {
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 export default function App() {
-  // User Telemetry State
-  const [userLocation, setUserLocation] = useState<{lat: number; lng: number; altitude: number | null; accuracy: number | null; source: 'demo' | 'device'}>({
-    lat: BASE_OPERATIONAL_CENTER[0],
-    lng: BASE_OPERATIONAL_CENTER[1],
-    altitude: null,
-    accuracy: null,
-    source: 'demo',
-  });
-  const [callsign] = useState('ALPHA-1 (local)');
+  const {workspace,error,commit,restore,reset,recoveryRaw}=useWorkspace();
+  const [demo,setDemo]=useState(false);
+  const [devicePosition,setDevicePosition]=useState<LocationState>(unavailable);
+  const [now,setNow]=useState(Date.now());
+  const userLocation:LocationState=demo?{lat:BASE_OPERATIONAL_CENTER[0],lng:BASE_OPERATIONAL_CENTER[1],altitude:null,accuracy:null,source:'demo',observedAt:0}:workspace.manualPosition??devicePosition;
+  const positionStatus=locationStatus(userLocation,now);
+  const [callsign] = useState(ACTOR);
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
   const [isSosActive, setIsSosActive] = useState(false);
-
-  // Common Operating Picture State
-  const [markers, setMarkers] = useState<MapMarker[]>(INITIAL_MARKERS);
-  const [peers] = useState<PeerLocation[]>(INITIAL_PEERS);
-  const [sectors, setSectors] = useState<OperationalSector[]>(INITIAL_SECTORS);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT);
+  const markers=demo?INITIAL_MARKERS:workspace.markers;
+  const peers=demo?INITIAL_PEERS:[];
+  const sectors=demo?INITIAL_SECTORS:workspace.sectors;
+  const chatMessages=demo?INITIAL_CHAT:workspace.messages;
   const [activeRoute, setActiveRoute] = useState<CalculatedRoute | null>(null);
 
   // Map & Orientation State
@@ -68,34 +73,39 @@ export default function App() {
   const [isElevationOpen, setIsElevationOpen] = useState(false);
   const [isOfflineOpen, setIsOfflineOpen] = useState(false);
   const [isAndroidCodeOpen, setIsAndroidCodeOpen] = useState(false);
-  const [selectedSector, setSelectedSector] = useState<OperationalSector | null>(null);
+  const [selectedSectorId,setSelectedSectorId]=useState<string|null>(null);
+  const selectedSector=sectors.find(s=>s.id===selectedSectorId)??null;
   const [unreadChatCount, setUnreadChatCount] = useState(0);
 
-  // Real Geolocation Tracking with Operational Fallback
-  useEffect(() => {
-    let watchId: number | null = null;
-    if ('geolocation' in navigator) {
-      watchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          // If valid GPS received, update user location
-          setUserLocation({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            altitude: Number.isFinite(pos.coords.altitude) ? pos.coords.altitude : null,
-            accuracy: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null,
-            source: 'device',
-          });
-        },
-        (err) => {
-          setUserLocation({ lat: BASE_OPERATIONAL_CENTER[0], lng: BASE_OPERATIONAL_CENTER[1], altitude: null, accuracy: null, source: 'demo' });
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
-      );
-    }
-    return () => {
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-    };
-  }, []);
+  useEffect(()=>{
+    const timer=setInterval(()=>setNow(Date.now()),5000);
+    return ()=>clearInterval(timer);
+  },[]);
+  useEffect(()=>{
+    setDevicePosition(unavailable);
+    if(demo||workspace.manualPosition||!navigator.geolocation)return;
+    const watchId=navigator.geolocation.watchPosition(pos=>{
+      if(!isMapLatLng(pos.coords.latitude,pos.coords.longitude))return;
+      setDevicePosition({lat:pos.coords.latitude,lng:pos.coords.longitude,altitude:pos.coords.altitude!==null&&Number.isFinite(pos.coords.altitude)?pos.coords.altitude:null,accuracy:Number.isFinite(pos.coords.accuracy)?pos.coords.accuracy:null,source:'device',observedAt:pos.timestamp});
+      setNow(Date.now());
+    },()=>{/* retain last real observation; age determines staleness */},{enableHighAccuracy:true,timeout:10000,maximumAge:5000});
+    return ()=>navigator.geolocation.clearWatch(watchId);
+  },[demo,workspace.manualPosition]);
+  function clearTransient() {
+    setSelectedSectorId(null);setActiveRoute(null);setIsElevationOpen(false);setPendingDropCoords(null);setIsChatOpen(false);
+    stopSosAlarm();setIsSosActive(false);
+  }
+  function switchMode() {clearTransient();setDemo(v=>!v);}
+  function resetLocal(remove:boolean) {
+    if(demo)return;
+    if(window.confirm(remove?'Delete the saved local workspace, including its change history?':'Replace the saved local workspace with an empty one? Export first if needed.')&&reset(remove))clearTransient();
+  }
+  function restoreLocal(data:unknown) {
+    if(demo)throw new Error('Switch to the local workspace first.');
+    if(!window.confirm('Replace the entire local workspace with this backup?'))throw new Error('Restore cancelled.');
+    if(!restore(data))throw new Error('Workspace restore failed. See storage status.');
+    clearTransient();
+  }
 
   // Web Battery API check
   useEffect(() => {
@@ -121,60 +131,33 @@ export default function App() {
 
   // Center Map on User
   const handleCenterUser = useCallback(() => {
-    setCenterTrigger(Date.now());
-  }, []);
+    if(userLocation.source!=='unavailable')setCenterTrigger(Date.now());
+  }, [userLocation.source]);
 
-  // Explicit placement at the north-up map crosshair. Gestures do not create markers.
+  // Explicit placement at the north-up map pin. Gestures do not create markers.
   const handleMapCenterPlacement = useCallback((lat: number, lng: number) => {
-    if (!isMapLatLng(lat, lng)) return;
+    if (demo || !isMapLatLng(lat, lng)) return;
     setPendingDropCoords({ lat, lng });
-  }, []);
+  }, [demo]);
 
-  // Drop Marker Action
-  const handleDropMarker = useCallback(
-    (type: MarkerType, remarks: string) => {
-      if (!pendingDropCoords) return;
-      playRadioChirp(false);
-
-      const newMarker: MapMarker = {
-        id: `m-${Date.now()}-${++importSequence.current}`,
-        type,
-        latitude: pendingDropCoords.lat,
-        longitude: pendingDropCoords.lng,
-        createdBy: 'ALPHA-1',
-        timestamp: Date.now(),
-        remarks,
-        priority: type === 'HAZARD' || type === 'VICTIM' ? 'CRITICAL' : 'ROUTINE',
-      };
-
-      setMarkers((prev) => [newMarker, ...prev]);
-      setPendingDropCoords(null);
-
-      // Record marker creation in local demo log
-      const chatAlert: ChatMessage = {
-        id: `c-drop-${Date.now()}`,
-        senderUid: 'alpha-1',
-        callsign: 'ALPHA-1 (local)',
-        message: `Dropped ${type.replace('_', ' ')} marker: "${remarks}" at ${formatCoordinates(pendingDropCoords.lat, pendingDropCoords.lng)}`,
-        timestamp: Date.now(),
-        isEmergency: type === 'HAZARD' || type === 'VICTIM',
-      };
-      setChatMessages((msgs) => [...msgs, chatAlert]);
-    },
-    [pendingDropCoords]
-  );
-
-  // Delete Marker
-  const handleDeleteMarker = useCallback((markerId: string) => {
-    setMarkers((prev) => prev.filter((m) => m.id !== markerId));
-    if (activeRoute?.targetMarkerId === markerId) {
-      setActiveRoute(null);
+  const handleDropMarker=useCallback((type:MarkerType,remarks:string)=>{
+    if(demo||!pendingDropCoords)return false;
+    const at=Date.now();
+    const marker={id:newId(),type,latitude:pendingDropCoords.lat,longitude:pendingDropCoords.lng,createdBy:ACTOR,timestamp:at,remarks,priority:(type==='HAZARD'||type==='VICTIM'?'CRITICAL':'ROUTINE') as MapMarker['priority'],observation:observation('manual',at,at)};
+    if(!commit(w=>({...w,markers:[marker,...w.markers],changes:[...w.changes,change('marker','create',null,marker,at)]})))return false;
+    setPendingDropCoords(null);playRadioChirp(false);return true;
+  },[demo,pendingDropCoords,commit]);
+  const handleDeleteMarker=useCallback((markerId:string)=>{
+    if(demo||!window.confirm('Delete this marker? The local change history retains the deletion.'))return;
+    if(commit(w=>{const before=w.markers.find(m=>m.id===markerId);return before?{...w,markers:w.markers.filter(m=>m.id!==markerId),changes:[...w.changes,change('marker','delete',before,null)]}:w;})){
+      if(activeRoute?.targetMarkerId===markerId)setActiveRoute(null);
     }
-  }, [activeRoute]);
+  },[demo,commit,activeRoute]);
 
   // Route To Marker / Waypoint
   const handleRouteToMarker = useCallback(
     (marker: MapMarker) => {
+      if(userLocation.source==='unavailable'||positionStatus==='stale'){window.alert('A current or manual origin is required.');return;}
       playRadioChirp(false);
       const start: [number, number] = [userLocation.lat, userLocation.lng];
       const end: [number, number] = [marker.latitude, marker.longitude];
@@ -193,12 +176,13 @@ export default function App() {
       setActiveRoute(calcRoute);
       setIsElevationOpen(true);
     },
-    [userLocation]
+    [userLocation,positionStatus]
   );
 
   // Route To Sector Center
   const handleRouteToSector = useCallback(
     (sector: OperationalSector) => {
+      if(userLocation.source==='unavailable'||positionStatus==='stale'){window.alert('A current or manual origin is required.');return;}
       // Vertex average of the open exterior ring (not a guaranteed interior point).
       const lats = sector.coordinates.map((c) => c[0]);
       const lngs = sector.coordinates.map((c) => c[1]);
@@ -221,99 +205,53 @@ export default function App() {
       setActiveRoute(calcRoute);
       setIsElevationOpen(true);
     },
-    [userLocation]
+    [userLocation,positionStatus]
   );
 
-  // Send Broadcast Chat Message
-  const handleSendMessage = useCallback(
-    (text: string, isEmergency: boolean) => {
-      playRadioChirp(isEmergency);
-
-      const msg: ChatMessage = {
-        id: `c-${Date.now()}`,
-        senderUid: 'alpha-1',
-        callsign: 'ALPHA-1 (local)',
-        message: text,
-        timestamp: Date.now(),
-        isEmergency,
-      };
-
-      setChatMessages((prev) => [...prev, msg]);
-
-    },
-    []
-  );
-
-  // Update Sector Status
-  const handleUpdateSectorStatus = useCallback(
-    (sectorId: string, newStatus: 'cleared' | 'in_progress' | 'unsearched') => {
-      setSectors((prev) =>
-        prev.map((s) => (s.id === sectorId ? { ...s, status: newStatus } : s))
-      );
-      setSelectedSector(prev => prev?.id === sectorId ? { ...prev, status: newStatus } : prev);
-      playRadioChirp(false);
-    },
-    []
-  );
-
-  // Validate the complete file before touching either state collection.
-  const handleImportCustomGeoJson = useCallback((fileName: string, data: unknown) => {
-    const parsed = parseMapGeoJson(data, fileName, `${Date.now()}-${++importSequence.current}`);
-    if (parsed.sectors.length) setSectors(prev => [...parsed.sectors, ...prev]);
-    if (parsed.markers.length) setMarkers(prev => [...parsed.markers, ...prev]);
-    return {sectors: parsed.sectors.length, markers: parsed.markers.length, skippedDemoPeers: parsed.skippedDemoPeers};
-  }, []);
-
-  // Export COP Snapshot as GeoJSON
-  const handleExportCop = useCallback(() => {
-    const copSnapshot = {
-      type: 'FeatureCollection',
-      metadata: {
-        operation: 'TIMBER-SHIELD (demonstration)',
-        demonstration: true,
-        peerTelemetry: 'synthetic',
-        exportedAt: new Date().toISOString(),
-        author: callsign,
-      },
-      features: [
-        // Explicit [longitude, latitude] conversion and closed CCW sector rings.
-        ...markers.map(markerFeature),
-        ...sectors.map(sectorFeature),
-        // Active Peers as Points
-        ...peers.map((p) => ({
-          type: 'Feature',
-          properties: {
-            callsign: p.callsign,
-            simulated: true,
-            role: p.role,
-            battery: p.batteryLevel,
-            isEmergency: p.isEmergency,
-          },
-          geometry: {
-            type: 'Point',
-            coordinates: toGeoPosition([p.latitude, p.longitude]),
-          },
-        })),
-      ],
-    };
-
-    const blob = new Blob([JSON.stringify(copSnapshot, null, 2)], { type: 'application/geo+json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Core-Awareness-demo-snapshot-${Date.now()}.geojson`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, [markers, sectors, peers, callsign]);
+  const handleSendMessage=useCallback((text:string,isEmergency:boolean)=>{
+    if(demo||!text.trim())return false;
+    const at=Date.now();
+    const msg={id:newId(),senderUid:'alpha-1',callsign:ACTOR,message:text,timestamp:at,isEmergency,observation:observation('local',at,at)};
+    if(!commit(w=>({...w,messages:[...w.messages,msg]})))return false;
+    playRadioChirp(isEmergency);return true;
+  },[demo,commit]);
+  const handleUpdateSectorStatus=useCallback((sectorId:string,newStatus:OperationalSector['status'])=>{
+    if(demo)return;
+    commit(w=>{const before=w.sectors.find(s=>s.id===sectorId);if(!before||before.status===newStatus)return w;
+      const at=Date.now();
+      const after={...before,status:newStatus,observation:{...before.observation,modifiedAt:at}};
+      return {...w,sectors:w.sectors.map(s=>s.id===sectorId?after:s),changes:[...w.changes,change('sector','status',before,after,at)]};
+    });
+  },[demo,commit]);
+  const handleDeleteSector=useCallback((id:string)=>{
+    if(demo||!window.confirm('Delete this sector? The change history retains the deletion.'))return;
+    if(commit(w=>{const before=w.sectors.find(s=>s.id===id);return before?{...w,sectors:w.sectors.filter(s=>s.id!==id),changes:[...w.changes,change('sector','delete',before,null)]}:w;})){
+      setSelectedSectorId(null);setActiveRoute(null);
+    }
+  },[demo,commit]);
+  const handleImportCustomGeoJson=useCallback((fileName:string,data:unknown)=>{
+    if(demo)throw new Error('Switch to the local workspace first.');
+    const input=data as {metadata?:{demonstration?:boolean};features?:{properties?:{timestamp?:number}}[]};
+    if(input?.metadata?.demonstration===true)throw new Error('Demonstration exports cannot enter the local workspace.');
+    const at=Date.now(),parsed=parseMapGeoJson(data,fileName,newId(),at);
+    const markers=parsed.markers.map(m=>({...m,observation:observation('import',input.features?.[Number(m.id.split('-').pop())]?.properties?.timestamp??null,at,ACTOR,fileName)}));
+    const sectors=parsed.sectors.map(s=>({...s,observation:observation('import',null,at,ACTOR,fileName)}));
+    if(!commit(w=>({...w,markers:[...markers,...w.markers],sectors:[...sectors,...w.sectors],changes:[...w.changes,...markers.map(m=>change('marker','import',null,m,at)),...sectors.map(s=>change('sector','import',null,s,at))]})))throw new Error('Storage commit failed; nothing imported.');
+    return {markers:markers.length,sectors:sectors.length,skippedDemoPeers:parsed.skippedDemoPeers};
+  },[demo,commit]);
+  const handleExportCop=()=>downloadJson({type:'FeatureCollection',metadata:{demonstration:demo,exportedAt:new Date().toISOString(),author:ACTOR},features:[...markers.map(markerFeature),...sectors.map(sectorFeature)]},'Core-Awareness-map.geojson');
+  const handleManualPosition=useCallback((lat:number,lng:number)=>{
+    if(demo||!isMapLatLng(lat,lng)||!window.confirm('Use the selected pin location as a manually reported position (not GPS)?'))return;
+    if(commit(w=>({...w,manualPosition:{lat,lng,source:'manual',observedAt:Date.now(),altitude:null,accuracy:null}})))setActiveRoute(null);
+  },[demo,commit]);
 
   return (
     <div className="relative w-screen h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden font-sans">
       {/* Top High-Contrast Tactical Status Bar */}
       <TopStatusBar
         callsign={callsign}
-        locationSource={userLocation.source}
+        locationSource={positionStatus}
+        demo={demo}
         altitudeMeters={userLocation.altitude}
         batteryLevel={batteryLevel}
         accuracyMeters={userLocation.accuracy}
@@ -326,10 +264,20 @@ export default function App() {
         onCenterUser={handleCenterUser}
       />
 
+      <div className="relative z-30 bg-zinc-900 px-3 py-1 text-xs flex flex-wrap gap-2 items-center">
+        <strong>{demo?'Read-only fictional demo':'Local workspace · one device'}</strong>
+        <button className="underline" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
+        {!demo&&workspace.manualPosition&&<button className="underline" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
+        {!demo&&<span>{workspace.markers.length} markers · {workspace.sectors.length} sectors · {workspace.changes.length} changes</span>}
+      </div>
+      {error&&<div role="alert" className="relative z-[1100] bg-red-950 text-red-100 p-2 text-xs">{error} <button className="underline" onClick={()=>location.reload()}>Reload</button></div>}
       {/* Main Interactive Map Canvas */}
       <main className="relative isolate flex-1 w-full min-h-0 overflow-hidden">
         <TacticalMap
           userLocation={userLocation}
+          locationStatus={positionStatus}
+          demo={demo}
+          onManualPosition={handleManualPosition}
           peers={peers}
           markers={markers}
           sectors={sectors}
@@ -339,7 +287,7 @@ export default function App() {
           centerTrigger={centerTrigger}
           onMapCenterPlacement={handleMapCenterPlacement}
           onSelectMarker={() => {}}
-          onSelectSector={setSelectedSector}
+          onSelectSector={sector=>setSelectedSectorId(sector.id)}
           onDeleteMarker={handleDeleteMarker}
           onRouteToMarker={handleRouteToMarker}
         />
@@ -363,7 +311,7 @@ export default function App() {
               setIsChatOpen(true);
               setUnreadChatCount(0);
             }}
-            title="Local demonstration message log"
+            title="Local message log"
             className="relative w-13 h-13 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-100 border border-zinc-700 shadow-xl flex items-center justify-center transition-transform active:scale-95"
           >
             <MessageSquare className="w-6 h-6 text-sky-400" />
@@ -402,7 +350,7 @@ export default function App() {
         <div className="absolute bottom-24 left-5 z-[1000] pointer-events-auto hidden sm:flex flex-col gap-2">
           <div className="bg-zinc-950/90 backdrop-blur-md border border-zinc-800/80 rounded-xl p-3 shadow-lg max-w-[260px] text-xs font-mono">
             <div className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider mb-1 flex items-center justify-between">
-              <span>DEMONSTRATION SECTORS</span>
+              <span>{demo?'DEMONSTRATION SECTORS':'LOCAL SECTORS'} ({sectors.length})</span>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </div>
             <div className="space-y-1 text-[11px] text-zinc-300">
@@ -432,6 +380,7 @@ export default function App() {
           messages={chatMessages}
           onClose={() => setIsChatOpen(false)}
           onSendMessage={handleSendMessage}
+          demo={demo}
         />
       )}
 
@@ -453,6 +402,12 @@ export default function App() {
           onClose={() => setIsOfflineOpen(false)}
           onImportCustomGeoJson={handleImportCustomGeoJson}
           onExportCop={handleExportCop}
+          demo={demo}
+          onExportWorkspace={()=>downloadJson(workspace,'Core-Awareness-workspace.json')}
+          onRestoreWorkspace={restoreLocal}
+          onReset={()=>resetLocal(false)}
+          onDelete={()=>resetLocal(true)}
+          recoveryRaw={recoveryRaw}
         />
       )}
 
@@ -460,7 +415,9 @@ export default function App() {
       {selectedSector && (
         <SectorDetailsModal
           sector={selectedSector}
-          onClose={() => setSelectedSector(null)}
+          onClose={() => setSelectedSectorId(null)}
+          demo={demo}
+          onDelete={handleDeleteSector}
           onUpdateStatus={handleUpdateSectorStatus}
           onRouteToSector={handleRouteToSector}
         />

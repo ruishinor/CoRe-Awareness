@@ -15,7 +15,8 @@ import { MapTileMode } from '../types/cop';
 
 interface TopStatusBarProps {
   callsign: string;
-  locationSource: 'demo' | 'device';
+  locationSource: 'simulated' | 'device' | 'manual' | 'stale' | 'unavailable';
+  demo: boolean;
   altitudeMeters: number | null;
   batteryLevel: number | null;
   accuracyMeters: number | null;
@@ -31,6 +32,7 @@ interface TopStatusBarProps {
 export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   callsign,
   locationSource,
+  demo,
   altitudeMeters,
   batteryLevel,
   accuracyMeters,
@@ -44,8 +46,8 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 }) => {
   return (
     <header className="relative z-30 flex flex-col bg-zinc-950/95 backdrop-blur-md border-b border-zinc-800 text-xs text-zinc-300 shadow-md">
-      <div className="bg-amber-950 text-amber-100 px-3 py-1.5 text-xs font-semibold">Core Awareness — DEMONSTRATION · No communications or emergency dispatch. Peers and scenario are simulated.</div>
-      <div className="px-3 py-1 text-[11px] text-zinc-300">Location: {locationSource === 'demo' ? 'demo origin (no device fix)' : 'device-reported fix'} · Altitude: {altitudeMeters === null ? 'unknown' : altitudeMeters.toFixed(0) + ' m'} · Heading: unknown</div>
+      <div className="bg-amber-950 text-amber-100 px-3 py-1.5 text-xs font-semibold">Core Awareness — {demo?'DEMONSTRATION · fictional peers and scenario':'LOCAL WORKSPACE · no shared communications'} · No emergency dispatch.</div>
+      <div className="px-3 py-1 text-[11px] text-zinc-300">Location: {locationSource==='simulated'?'simulated origin':locationSource==='device'?'device-reported fix':locationSource==='manual'?'manual (not GPS)':locationSource==='stale'?'stale device fix':'unavailable'} · Altitude: {altitudeMeters === null ? 'unknown' : altitudeMeters.toFixed(0) + ' m'} · Heading: unknown</div>
       {/* SOS Alert Bar if active */}
       {isSosActive && (
         <div className="bg-red-600 text-white font-black px-4 py-1.5 flex items-center justify-between animate-pulse tracking-wider uppercase text-xs">
@@ -69,7 +71,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <div className="hidden sm:flex items-center gap-1 text-[11px] bg-zinc-900/80 px-2 py-1 rounded border border-zinc-800">
             <Radio className="w-3.5 h-3.5 text-sky-400" />
             <span className="text-zinc-400">OPS:</span>
-            <span className="font-semibold text-zinc-200">TIMBER-SHIELD DEMO</span>
+            <span className="font-semibold text-zinc-200">{demo?'TIMBER-SHIELD DEMO':'LOCAL'}</span>
           </div>
         </div>
 
