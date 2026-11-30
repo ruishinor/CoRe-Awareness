@@ -37,6 +37,7 @@ import { OfflineManagerModal } from './components/OfflineManagerModal';
 import { SectorDetailsModal } from './components/SectorDetailsModal';
 import { AndroidCodeModal } from './components/AndroidCodeModal';
 
+import { useOffline } from './domain/useOffline';
 import { useWorkspace } from './domain/useWorkspace';
 import { ACTOR, newId, observation, change, unavailable, locationStatus, type LocationState } from './domain/workspace';
 
@@ -47,6 +48,7 @@ function downloadJson(data: unknown, name: string) {
 }
 
 export default function App() {
+  const offline=useOffline();
   const {workspace,error,commit,restore,reset,recoveryRaw}=useWorkspace();
   const [demo,setDemo]=useState(false);
   const [devicePosition,setDevicePosition]=useState<LocationState>(unavailable);
@@ -265,6 +267,7 @@ export default function App() {
       />
 
       <div className="relative z-30 bg-zinc-900 px-3 py-1 text-xs flex flex-wrap gap-2 items-center">
+        <span>App offline: {offline.shell.ready?'prepared':'not verified'} · Map: {offline.localMap?(offline.stored?'local pilot':'no coverage'):'online source'} · Comms: unavailable</span>
         <strong>{demo?'Read-only fictional demo':'Local workspace · one device'}</strong>
         <button className="underline" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
         {!demo&&workspace.manualPosition&&<button className="underline" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
@@ -283,6 +286,8 @@ export default function App() {
           sectors={sectors}
           activeRoute={activeRoute}
           tileMode={tileMode}
+          localMap={offline.localMap}
+          offlinePackage={offline.stored?.data??null}
           isSosActive={isSosActive}
           centerTrigger={centerTrigger}
           onMapCenterPlacement={handleMapCenterPlacement}
@@ -408,6 +413,7 @@ export default function App() {
           onReset={()=>resetLocal(false)}
           onDelete={()=>resetLocal(true)}
           recoveryRaw={recoveryRaw}
+          offline={offline}
         />
       )}
 
