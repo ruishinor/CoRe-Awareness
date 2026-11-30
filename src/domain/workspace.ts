@@ -2,7 +2,9 @@ import type { MapMarker, OperationalSector, ChatMessage, ObservationMeta } from 
 import { isMapLatLng, normalizeSectorRing, sectorAreaKm2, toGeoPosition } from '../utils/sectorGeoJson';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+// Retain the original storage slot so an older client fails closed instead of opening an empty workspace.
 export const STORAGE_KEY = 'core-awareness.workspace.v1';
+export const WORKSPACE_SCHEMA_VERSION = 2 as const;
 export const STALE_AFTER_MS = 60_000;
 export const newId = () => crypto.randomUUID();
 export const ACTOR = 'ALPHA-1 (local)';
@@ -18,7 +20,7 @@ export function locationStatus(p: LocationState, now: number): 'unavailable' | '
 export type Observed<T> = T & { observation: ObservationMeta };
 export type Change = { id:string; objectType:'marker'|'sector'; objectId:string; action:'create'|'import'|'delete'|'status'|'edit'|'restore'; actor:string; at:number; before: Observed<MapMarker | OperationalSector> | null; after: Observed<MapMarker | OperationalSector> | null };
 export interface Workspace {
-  schemaVersion: 1;
+  schemaVersion: typeof WORKSPACE_SCHEMA_VERSION;
   kind: 'local';
   id: string;
   revision: number;
@@ -29,7 +31,7 @@ export interface Workspace {
   manualPosition: LocalPosition | null;
 }
 export function emptyWorkspace(): Workspace {
-  return {schemaVersion:1,kind:'local',id:newId(),revision:0,markers:[],sectors:[],messages:[],changes:[],manualPosition:null};
+  return {schemaVersion:WORKSPACE_SCHEMA_VERSION,kind:'local',id:newId(),revision:0,markers:[],sectors:[],messages:[],changes:[],manualPosition:null};
 }
 export function observation(source: ObservationMeta['source'], observedAt:number|null, now=Date.now(), creator=ACTOR, reference?:string): ObservationMeta {
   return { creator, source, observedAt, modifiedAt:now, uncertainty:'unverified', ...(reference ? {reference} : {}) };
@@ -57,7 +59,7 @@ function sector(x:unknown) {const s=obj(x);check(id(s.id)&&str(s.name)&&one(s.st
 function message(x:unknown) {const m=obj(x);check(id(m.id)&&id(m.senderUid)&&str(m.callsign)&&str(m.message)&&time(m.timestamp)&&typeof m.isEmergency==='boolean','Invalid local message');meta(m.observation);}
 function collection(x:unknown, validate:(v:unknown)=>void) {check(Array.isArray(x),'Expected collection');const ids=new Set<unknown>();for(const v of x){validate(v);const key=obj(v).id;check(!ids.has(key),'Duplicate ID');ids.add(key);}}
 export function validateWorkspace(raw:unknown): Workspace {
-  const w=obj(raw);check(w.schemaVersion===1&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
+  const w=obj(raw);check((w.schemaVersion===1||w.schemaVersion===WORKSPACE_SCHEMA_VERSION)&&w.kind==='local'&&id(w.id)&&time(w.revision),'Unsupported workspace schema or demo data');
   collection(w.markers,marker);collection(w.sectors,sector);collection(w.messages,message);
   collection(w.changes,x=>{const c=obj(x);check(id(c.id)&&id(c.objectId)&&one(c.objectType,['marker','sector'])&&one(c.action,['create','import','delete','status','edit','restore'])&&id(c.actor)&&time(c.at),'Invalid change');
     const validate=c.objectType==='marker'?marker:sector;
@@ -65,7 +67,16 @@ export function validateWorkspace(raw:unknown): Workspace {
     check(c.action==='delete'?c.before!==null&&c.after===null:c.action==='status'?c.objectType==='sector'&&c.before!==null&&c.after!==null:c.action==='edit'?c.objectType==='marker'&&c.before!==null&&c.after!==null:c.action==='restore'?c.objectType==='marker'&&c.before===null&&c.after!==null:c.before===null&&c.after!==null,'Invalid change transition');
   });
   if(w.manualPosition!==null){const p=obj(w.manualPosition);check(p.source==='manual'&&coords(p.lat,p.lng)&&p.altitude===null&&p.accuracy===null&&time(p.observedAt),'Invalid manual position');}
-  return raw as Workspace;
+  // Validate the full snapshot before migrating; reads do not write storage.
+  return (w.schemaVersion===1?{...w,schemaVersion:WORKSPACE_SCHEMA_VERSION}:raw) as Workspace;
+}
+export function restoreWorkspaceSnapshot(input:unknown):Workspace {
+  const candidate=obj(input);
+  if(candidate.kind==='local-handover'){
+    check(candidate.shared===false&&candidate.acknowledged===false&&str(candidate.exportedAt)&&Number.isFinite(Date.parse(candidate.exportedAt)),'Invalid local handover envelope');
+    return validateWorkspace(candidate.workspace);
+  }
+  return validateWorkspace(input);
 }
 export interface StorageBoundary { getItem(key:string):string|null; setItem(key:string,value:string):void; removeItem(key:string):void }
 export function readWorkspace(storage:StorageBoundary): {workspace:Workspace;raw:string|null} {
