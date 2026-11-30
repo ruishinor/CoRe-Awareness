@@ -92,7 +92,10 @@ export function publicServiceReference(value:unknown):string|undefined{
 }
 
 // Metadata-redacted exports must not expose an arbitrary same-origin path.
-export function directoryServiceReference(value:unknown):string|undefined{
+export function directoryServiceReference(value:unknown,sourceId?:unknown):string|undefined{
  const url=publicServiceReference(value);if(!url)return undefined;
- return sources.find(s=>s.access==='manual incorporation'&&new URL(s.url).href===url)?.url;
+ const exact=sources.find(s=>s.access==='manual incorporation'&&new URL(s.url).href===url);
+ if(exact)return exact.url;
+ // Only an explicit registry identity can supply a fallback, never the arbitrary path.
+ return sources.find(s=>s.access==='manual incorporation'&&s.id===sourceId&&new URL(s.url).origin===new URL(url).origin)?.url;
 }
