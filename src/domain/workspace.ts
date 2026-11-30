@@ -1,6 +1,7 @@
 import type { MapMarker, OperationalSector, ChatMessage, ObservationMeta } from '../types/cop';
 import { isMapLatLng, normalizeSectorRing, sectorAreaKm2, toGeoPosition } from '../utils/sectorGeoJson';
 
+export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 export const STORAGE_KEY = 'core-awareness.workspace.v1';
 export const STALE_AFTER_MS = 60_000;
 export const newId = () => crypto.randomUUID();
@@ -74,6 +75,7 @@ export function readWorkspace(storage:StorageBoundary): {workspace:Workspace;raw
 export function writeWorkspace(storage:StorageBoundary, expected:string|null, next:Workspace):string {
   if(storage.getItem(STORAGE_KEY)!==expected) throw new Error('Workspace changed in another tab. Export if needed, then reload.');
   const raw=JSON.stringify(validateWorkspace(next));
+  if (new TextEncoder().encode(raw).byteLength > MAX_BACKUP_BYTES) throw new Error('Workspace exceeds the 5 MB backup limit. Export and archive records before adding more.');
   storage.setItem(STORAGE_KEY,raw);
   return raw;
 }
