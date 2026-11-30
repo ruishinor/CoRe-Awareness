@@ -24,7 +24,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
       case 'cleared':
         return (
           <span className="flex items-center gap-1 text-emerald-400 bg-emerald-950/80 border border-emerald-700 px-2 py-0.5 rounded text-xs font-mono font-bold">
-            <CheckCircle2 className="w-3.5 h-3.5" /> CLEARED
+            <CheckCircle2 className="w-3.5 h-3.5" /> CHECKED
           </span>
         );
       case 'in_progress':
@@ -36,7 +36,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
       case 'unsearched':
         return (
           <span className="flex items-center gap-1 text-red-400 bg-red-950/80 border border-red-700 px-2 py-0.5 rounded text-xs font-mono font-bold">
-            <AlertCircle className="w-3.5 h-3.5" /> UNSEARCHED
+            <AlertCircle className="w-3.5 h-3.5" /> NOT CHECKED
           </span>
         );
     }
@@ -45,7 +45,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <div 
-        className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl p-5 flex flex-col"
+        className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl p-5 flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -56,11 +56,11 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-base text-zinc-100">{sector.name}</h3>
-              <p className="text-xs text-zinc-400">Operational GeoJSON Boundary</p>
+              <p className="text-xs text-zinc-400">Sector boundary</p>
             </div>
           </div>
           <button 
-            onClick={onClose}
+            onClick={onClose} aria-label="Close sector details"
             className="w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -76,7 +76,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
 
           <div className="flex items-center justify-between text-xs border-t border-zinc-800/80 pt-2">
             <span className="text-zinc-400 flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-zinc-500" /> Assigned Unit
+              <Users className="w-3.5 h-3.5 text-zinc-500" /> Assigned team
             </span>
             <span className="font-mono text-zinc-200 font-semibold">{sector.assignedTeam}</span>
           </div>
@@ -91,7 +91,7 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
 
         {/* Operational Notes */}
         <div className="mt-3 bg-zinc-950 p-3 rounded-xl border border-zinc-800">
-          <div className="text-[10px] uppercase font-mono text-zinc-500 mb-1">Field Intelligence</div>
+          <div className="text-[10px] uppercase font-mono text-zinc-500 mb-1">Field notes</div>
           <p className="text-xs text-zinc-300 leading-relaxed font-sans">{sector.notes}</p>
         </div>
 
@@ -102,36 +102,36 @@ export const SectorDetailsModal: React.FC<SectorDetailsModalProps> = ({
           <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider block mb-2">
             {demo?'Fictional sector — read only':'Update sector status (local only)'}
           </label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
-              disabled={demo} onClick={() => onUpdateStatus(sector.id, 'cleared')}
+              disabled={demo} aria-pressed={sector.status==='cleared'} onClick={() => onUpdateStatus(sector.id, 'cleared')}
               className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
                 sector.status === 'cleared'
                   ? 'bg-emerald-600 text-white border-emerald-400'
                   : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
               }`}
             >
-              ✓ Cleared
+              Checked
             </button>
             <button
-              disabled={demo} onClick={() => onUpdateStatus(sector.id, 'in_progress')}
+              disabled={demo} aria-pressed={sector.status==='in_progress'} onClick={() => onUpdateStatus(sector.id, 'in_progress')}
               className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
                 sector.status === 'in_progress'
                   ? 'bg-amber-600 text-zinc-950 border-amber-400'
                   : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
               }`}
             >
-              ⏳ Active
+              In progress
             </button>
             <button
-              disabled={demo} onClick={() => onUpdateStatus(sector.id, 'unsearched')}
+              disabled={demo} aria-pressed={sector.status==='unsearched'} onClick={() => onUpdateStatus(sector.id, 'unsearched')}
               className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
                 sector.status === 'unsearched'
                   ? 'bg-red-600 text-white border-red-400'
                   : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
               }`}
             >
-              ⚠ Unsearched
+              Not checked
             </button>
           </div>
         </div>
