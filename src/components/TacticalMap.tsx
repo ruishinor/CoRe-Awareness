@@ -437,6 +437,18 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         </svg>
       </div>}
       <div data-map-overlay="map-actions" className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
+        <div className="flex flex-wrap justify-end gap-1">
+        {!sharedMode&&!placementMode&&!areaEditing&&<details ref={viewMenu} className="relative" onKeyDown={e=>{if(e.key==='Escape'&&viewMenu.current?.open){e.stopPropagation();viewMenu.current.open=false;viewMenu.current.querySelector('summary')?.focus();}}}>
+          <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>
+          <div data-map-overlay="map-view" className="absolute z-10 right-0 top-full w-max flex flex-col gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-700 shadow-xl">
+            <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length&&!areas?.some(a=>a.visible)} onClick={fitWorkspace}>Fit workspace records</button>
+            <button className="min-h-[44px] px-3 text-left text-sm" onClick={resetView}>Restore default map view</button>
+            {!demo&&onSaveView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>{const view=readView();if(view)onSaveView(view);}}>Save current map view</button>}
+            {!demo&&savedView&&onRestoreView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>onRestoreView(savedView)}>Restore saved map view</button>}
+          </div>
+        </details>}
+        {!demo&&!sharedMode&&!readOnly&&!placementMode&&mapReady&&areas&&onSaveArea&&onDeleteArea&&<AreaTools map={mapReady} areas={areas} sectors={sectors} onSave={onSaveArea} onDelete={onDeleteArea} onEditing={setAreaEditing}/>}
+        </div>
         {!demo && !readOnly && !placementMode && !areaEditing && <>
           <button type="button" className="min-h-[44px] rounded-xl bg-sky-700 border border-sky-400 px-3 text-xs font-bold text-white shadow-lg flex items-center gap-2" onClick={() => {setPlacementError(null);setPlacementMode('marker');}}><MapPin size={16}/> Add marker</button>
           {!sharedMode&&<button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementError(null);setPlacementMode('manual');}}>Set manual position</button>}
@@ -460,16 +472,6 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           }}>Use pin location</button>
           <button type="button" className="min-h-[44px] bg-zinc-900 text-xs rounded p-2 border border-zinc-700" onClick={() => {setPlacementMode(null);setPlacementError(null);}}>Cancel placement</button>
         </>}
-        {!sharedMode&&!placementMode&&!areaEditing&&<details ref={viewMenu} className="relative" onKeyDown={e=>{if(e.key==='Escape'&&viewMenu.current?.open){e.stopPropagation();viewMenu.current.open=false;viewMenu.current.querySelector('summary')?.focus();}}}>
-          <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>
-          <div data-map-overlay="map-view" className="absolute right-0 top-full w-max flex flex-col gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-700 shadow-xl">
-            <button className="min-h-[44px] px-3 text-left text-sm" disabled={!markers.length&&!sectors.length&&!areas?.some(a=>a.visible)} onClick={fitWorkspace}>Fit workspace records</button>
-            <button className="min-h-[44px] px-3 text-left text-sm" onClick={resetView}>Restore default map view</button>
-            {!demo&&onSaveView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>{const view=readView();if(view)onSaveView(view);}}>Save current map view</button>}
-            {!demo&&savedView&&onRestoreView&&<button className="min-h-[44px] px-3 text-left text-sm" onClick={()=>onRestoreView(savedView)}>Restore saved map view</button>}
-          </div>
-        </details>}
-        {!demo&&!sharedMode&&!readOnly&&!placementMode&&mapReady&&areas&&onSaveArea&&onDeleteArea&&<AreaTools map={mapReady} areas={areas} sectors={sectors} onSave={onSaveArea} onDelete={onDeleteArea} onEditing={setAreaEditing}/>}
         {placementError && <span role="status" className="bg-zinc-950 text-amber-300 text-xs p-2 rounded">{placementError}</span>}
       </div>
 
