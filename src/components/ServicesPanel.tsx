@@ -3,7 +3,7 @@ import {municipalities,categories,relevantSources,statuses,manualReport,incorpor
 import {MunicipalityLookup,type GeographicTarget} from './MunicipalityLookup';
 const button='min-h-[44px] rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-sm text-zinc-100';
 const input='block w-full min-h-[44px] bg-zinc-950 border border-zinc-700 rounded p-2';
-type Props={geographicTargets:GeographicTarget[];onClose:()=>void;mapCenter:{lat:number;lng:number}|null;anchors:{id:string;label:string;lat:number;lng:number}[];onIncorporate:(lat:number,lng:number,notes:string,reference:string)=>boolean};
+type Props={geographicTargets:GeographicTarget[];onClose:()=>void;mapCenter:{lat:number;lng:number}|null;anchors:{id:string;label:string;lat:number;lng:number}[];onIncorporate:(lat:number,lng:number,notes:string,reference:string,serviceSourceId:string)=>boolean};
 export function ServicesPanel(p:Props){
  const [query,setQuery]=useState(''),[ids,setIds]=useState<string[]>([]),[category,setCategory]=useState<Category|'all'>('all');
  const [source,setSource]=useState<Source|null>(null),[title,setTitle]=useState(''),[summary,setSummary]=useState(''),[url,setUrl]=useState(''),[status,setStatus]=useState<ReportStatus>('reported outage'),[error,setError]=useState(''),[message,setMessage]=useState('');
@@ -15,7 +15,7 @@ export function ServicesPanel(p:Props){
  function openForm(s:Source,record?:SavedServiceReport){setSource(s);setEditing(record??null);setTitle(record?.report.title??'');setSummary(record?.report.summary??'');setUrl(record?.report.originalUrl??s.url);setStatus(record?.report.status??'reported outage');setAnchor('');setError('');setMessage('');}
  const location=anchor?p.anchors.find(a=>a.id===anchor)??null:p.mapCenter;
  function submit(incorporate:boolean){setError('');if(!source)return;try{const report=manualReport(source,title,summary,status,url);
-  if(incorporate){if(!location)throw Error('Choose a map position first.');if(p.onIncorporate(location.lat,location.lng,incorporationText(report,source),report.originalUrl))p.onClose();else setError('Could not save local marker.');return;}
+  if(incorporate){if(!location)throw Error('Choose a map position first.');if(p.onIncorporate(location.lat,location.lng,incorporationText(report,source),report.originalUrl,source.id))p.onClose();else setError('Could not save local marker.');return;}
   const at=Date.now(),record={id:editing?.id??crypto.randomUUID(),recordedAt:editing?.recordedAt??at,modifiedAt:at,report};
   if(save({...library,reports:[record,...library.reports.filter(r=>r.id!==record.id)]})){setSource(null);setEditing(null);setTab('reports');setMessage('Report saved separately. No map record created.');}
  }catch(e){setError(e instanceof Error?e.message:'Could not save report.');}}
