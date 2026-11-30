@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isMapLatLng, normalizeSectorRing, sectorAreaKm2 } from '../src/utils/sectorGeoJson.ts';
 
 const DAY=86400000, MAX_BODY=64*1024, MAX_OBJECTS=500, MAX_COMMANDS=5000, MAX_MEMBERS=20;
@@ -119,14 +119,14 @@ export function createSharedService({dbPath, enrollmentKey, now=Date.now, enable
         if(path==='/api/shared/sessions'&&method==='GET')return json({actor:a,sessions:all('SELECT s.id,s.title,s.revision,m.role FROM sessions s JOIN members m ON s.id=m.session WHERE m.actor=? ORDER BY s.created',a.id)});
         if(path==='/api/shared/sessions'&&method==='POST'){
           record(p,['title']);need(get('SELECT count(*) AS n FROM sessions').n<20,409,'Pilot session limit reached');const s=randomUUID();
-          run('INSERT INTO sessions VALUES(?,?,?,?,0)',s,text(p.title,120),t,t);run('INSERT INTO members(session,actor,role) VALUES(?,?,?)',s,a.id,'coordinator');return json(snapshot(s,a,t),201);
+          run('INSERT INTO sessions VALUES(?,?,?,?,0)',s,text(p.title,120),t,t);run('INSERT INTO members(session,actor,role,location_version) VALUES(?,?,?,?)',s,a.id,'coordinator',randomInt(1,2**48-1));return json(snapshot(s,a,t),201);
         }
         if(path==='/api/shared/join'&&method==='POST'){
           record(p,['invite']);need(typeof p.invite==='string'&&/^[A-Za-z0-9_-]{43}$/.test(p.invite),404,'Invitation unavailable');
           const i=get('SELECT * FROM invites WHERE digest=? AND expires>?',hash(p.invite),t);need(i,404,'Invitation unavailable');
           need(!get('SELECT 1 FROM members WHERE session=? AND actor=?',i.session,a.id),409,'Already a member');
           need(get('SELECT count(*) AS n FROM members WHERE session=?',i.session).n<MAX_MEMBERS,409,'Session full');
-          run('DELETE FROM invites WHERE digest=?',hash(p.invite));run('INSERT INTO members(session,actor,role) VALUES(?,?,?)',i.session,a.id,'participant');bump(i.session,t);return json(snapshot(i.session,a,t));
+          run('DELETE FROM invites WHERE digest=?',hash(p.invite));run('INSERT INTO members(session,actor,role,location_version) VALUES(?,?,?,?)',i.session,a.id,'participant',randomInt(1,2**48-1));bump(i.session,t);return json(snapshot(i.session,a,t));
         }
         const match=path.match(/^\/api\/shared\/sessions\/([^/]+)(?:\/(commands|invites|members|location)(?:\/([^/]+))?)?$/);
         need(match&&uuid(match[1]),404,'Session unavailable');const [,s,part,target]=match,m=member(s,a.id);
