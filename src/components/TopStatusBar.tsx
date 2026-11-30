@@ -10,7 +10,7 @@ interface TopStatusBarProps {
   offline:OfflineState; workspaceId:string; observedAt:number|null; now:number;
   onTileModeChange:(mode:MapTileMode)=>void;
   onOpenOfflineManager:()=>void; onOpenExportCop:()=>void; onCenterUser:()=>void;
-  onOpenField:()=>void; onStopAlarm:()=>void; workspaceTools?:React.ReactNode;
+  onOpenField:()=>void; onOpenServices:()=>void; onStopAlarm:()=>void; workspaceTools?:React.ReactNode;
 }
 const control='min-h-[44px] px-3 py-2 border rounded-lg bg-zinc-900 border-zinc-600 text-sm text-zinc-100';
 export function TopStatusBar(p:TopStatusBarProps){
@@ -36,6 +36,7 @@ export function TopStatusBar(p:TopStatusBarProps){
         <p>No emergency dispatch</p>
         <p className="text-xs">App offline: {p.offline.shell.ready?'prepared':'not verified'} · Map: {p.offline.localMap?(p.offline.stored?'local pilot':'no coverage'):'online source'} · Comms: unavailable</p>
         <div className="flex flex-wrap gap-2">
+          {!p.demo&&<button className={control} onClick={p.onOpenServices}>Services &amp; disruptions</button>}
           <button className={control} disabled={p.offline.localMap} title="Switch map style" onClick={()=>p.onTileModeChange(p.tileMode==='dark'?'osm':p.tileMode==='osm'?'topo':'dark')}>Map: {p.tileMode==='osm'?'Light':p.tileMode==='topo'?'Terrain':'Dark'}</button>
           <button className={control} title="Local GeoJSON and offline limitations" onClick={p.onOpenOfflineManager}>Map files</button>
           <button className={control} title="Export Common Operating Picture (GeoJSON)" onClick={p.onOpenExportCop}>Export map</button>

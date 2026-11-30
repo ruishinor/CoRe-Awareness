@@ -42,6 +42,7 @@ import { ElevationChartModal } from './components/ElevationChartModal';
 import { OfflineManagerModal } from './components/OfflineManagerModal';
 import { SectorDetailsModal } from './components/SectorDetailsModal';
 import { AndroidCodeModal } from './components/AndroidCodeModal';
+import { ServicesPanel } from './components/ServicesPanel';
 import { FieldPanel } from './components/FieldPanel';
 import { ModalBoundary } from './components/ModalBoundary';
 
@@ -88,6 +89,7 @@ function LocalWorkspace() {
   const onViewChange=useCallback((view:MapView)=>{currentView.current=view;},[]);
   const restoreMapView=(view:MapView)=>{setTileMode(view.basemap);setMapTarget({lat:view.lat,lng:view.lng,zoom:view.zoom});};
   const [portableOpen,setPortableOpen]=useState(false);
+  const [servicesOpen,setServicesOpen]=useState(false);
 
   // UI Modal / Bottom Sheet States
   const [pendingDropCoords, setPendingDropCoords] = useState<{ lat: number; lng: number; search?:SearchResult } | null>(null);
@@ -122,6 +124,12 @@ function LocalWorkspace() {
       return {...w,markers:w.markers.map(m=>m.id===id?after:m),changes:[...w.changes,change('marker','edit',before,after,at)]};
     });
   }
+  function incorporateService(lat:number,lng:number,notes:string,reference:string){
+    if(demo||!isMapLatLng(lat,lng)||notes.length>2000)return false;
+    const at=Date.now();
+    const marker:typeof workspace.markers[number]={id:newId(),type:'INFORMATION',latitude:lat,longitude:lng,createdBy:ACTOR,timestamp:at,remarks:notes,freeNotes:notes,observation:observation('import',null,at,ACTOR,reference)};
+    return commit(w=>({...w,markers:[marker,...w.markers],changes:[...w.changes,change('marker','create',null,marker,at)]}));
+  }
   function exportHandover(){
     if(demo||!window.confirm('Export all local records, including contacts, notes, manually reported position and change history? Transfer only to the intended recipient. No receipt is confirmed.'))return;
     downloadJson({kind:'local-handover',exportedAt:new Date().toISOString(),shared:false,acknowledged:false,workspace},'Core-Awareness-handover.json');
@@ -142,7 +150,7 @@ function LocalWorkspace() {
     return ()=>navigator.geolocation.clearWatch(watchId);
   },[demo,workspace.manualPosition]);
   function clearTransient() {
-    setSelectedSectorId(null);setActiveRoute(null);setIsElevationOpen(false);setPendingDropCoords(null);setIsChatOpen(false);setPortableOpen(false);
+    setSelectedSectorId(null);setActiveRoute(null);setIsElevationOpen(false);setPendingDropCoords(null);setIsChatOpen(false);setPortableOpen(false);setServicesOpen(false);
     stopSosAlarm();setIsSosActive(false);setFieldOpen(false);setSelectedMarkerId(null);
   }
   function switchMode() {clearTransient();setDemo(v=>!v);}
@@ -347,6 +355,7 @@ function LocalWorkspace() {
         observedAt={userLocation.observedAt}
         now={now}
         onOpenField={()=>{setSelectedMarkerId(null);setFieldOpen(true);}}
+        onOpenServices={()=>setServicesOpen(true)}
         onStopAlarm={handleToggleSos}
         onOpenOfflineManager={() => setIsOfflineOpen(true)}
         onOpenExportCop={handleExportCop}
@@ -447,6 +456,8 @@ function LocalWorkspace() {
         onDeveloper={()=>{closeField();setIsAndroidCodeOpen(true);}}
         onAlarm={handleToggleSos} alarm={isSosActive}
       /></ModalBoundary>}
+
+      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onIncorporate={incorporateService}/></ModalBoundary>}
 
       {!demo&&portableOpen&&<ModalBoundary error={error} label="Portable workspaces" onClose={()=>setPortableOpen(false)}><PortableWorkspacePanel workspace={workspace} currentView={currentView.current} onClose={()=>setPortableOpen(false)} onDownload={downloadJson} onApply={importPortable} onRestore={restoreLocal}/></ModalBoundary>}
 
