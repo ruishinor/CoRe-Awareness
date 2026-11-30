@@ -1,3 +1,4 @@
+import type {ExternalReport,ServiceAttachment} from './domain/serviceAwareness';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Navigation, 
@@ -140,6 +141,31 @@ function LocalWorkspace() {
     const at=Date.now();
     const marker:typeof workspace.markers[number]={id:newId(),type:'INFORMATION',latitude:lat,longitude:lng,createdBy:ACTOR,timestamp:at,remarks:notes,freeNotes:notes,observation:{...observation('import',null,at,ACTOR,reference),serviceSourceId}};
     return commit(w=>({...w,markers:[marker,...w.markers],changes:[...w.changes,change('marker','create',null,marker,at)]}));
+  }
+  function modifyServiceAttachment(target:string,report:ExternalReport|null,removeId?:string){
+    if(demo)return false;
+    const at=Date.now(),kind=target.startsWith('marker:')?'marker':target.startsWith('area:')?'area':null;
+    if(!kind)return false;const id=target.slice(kind.length+1);
+    const nextLinks=(existing:ServiceAttachment[]|undefined)=>{
+      const links=existing??[];
+      if(removeId){if(!links.some(x=>x.id===removeId))throw Error('Source attachment no longer exists.');return links.filter(x=>x.id!==removeId);}
+      if(!report||links.length>=20)throw Error('A record can have up to 20 source attachments.');
+      return [...links,{id:newId(),sourceId:report.sourceId,report,recordedAt:at}];
+    };
+    return commit(w=>{
+      if(kind==='marker'){
+        const before=w.markers.find(m=>m.id===id);if(!before)throw Error('Marker no longer exists.');
+        const after={...before,serviceAttachments:nextLinks(before.serviceAttachments),observation:{...before.observation,modifiedAt:at}};
+        return {...w,markers:w.markers.map(m=>m.id===id?after:m),changes:[...w.changes,change('marker','edit',before,after,at)]};
+      }
+      const before=w.areas.find(a=>a.id===id);if(!before)throw Error('Area no longer exists.');
+      const after={...before,serviceAttachments:nextLinks(before.serviceAttachments),observation:{...before.observation,modifiedAt:at}};
+      return {...w,areas:w.areas.map(a=>a.id===id?after:a),changes:[...w.changes,change('area','edit',before,after,at)]};
+    });
+  }
+  function removeServiceAttachment(target:string,id:string){
+    if(!window.confirm('Remove this source attachment from the current record? Earlier workspace history and backups may retain it.'))return false;
+    return modifyServiceAttachment(target,null,id);
   }
   function exportHandover(){
     if(demo||!window.confirm('Export all local records, including contacts, notes, manually reported position and change history? Transfer only to the intended recipient. No receipt is confirmed.'))return;
@@ -321,7 +347,7 @@ function LocalWorkspace() {
         return {...w,sectors:w.sectors.map(s=>s.id===draft.id?after:s),changes:[...w.changes,change('sector','edit',before,after,at)]};
       }
       const before=w.areas.find(a=>a.id===draft.id);
-      const after:GeographicArea={id:draft.id,name:draft.name,purpose:draft.purpose,notes:draft.notes,coordinates,areaKm2,color:draft.color,fillOpacity:draft.fillOpacity,visible:draft.visible,observation:before?{...before.observation,modifiedAt:at}:observation('manual',at,at)};
+      const after:GeographicArea={...(before?.serviceAttachments?{serviceAttachments:before.serviceAttachments}:{}),id:draft.id,name:draft.name,purpose:draft.purpose,notes:draft.notes,coordinates,areaKm2,color:draft.color,fillOpacity:draft.fillOpacity,visible:draft.visible,observation:before?{...before.observation,modifiedAt:at}:observation('manual',at,at)};
       const displayOnly=before&&JSON.stringify({...before,fillOpacity:0,visible:false,observation:null})===JSON.stringify({...after,fillOpacity:0,visible:false,observation:null});
       if(displayOnly&&before)after.observation=before.observation;
       return {...w,areas:before?w.areas.map(a=>a.id===after.id?after:a):[...w.areas,after],changes:displayOnly?w.changes:[...w.changes,change('area',before?'edit':'create',before??null,after,at)]};
@@ -396,6 +422,7 @@ function LocalWorkspace() {
           areas={demo?undefined:workspace.areas}
           onSaveArea={saveArea}
           onDeleteArea={deleteArea}
+          onRemoveServiceAttachment={removeServiceAttachment}
           activeRoute={activeRoute}
           tileMode={tileMode}
           localMap={offline.localMap}
@@ -462,7 +489,7 @@ function LocalWorkspace() {
         contacts={workspace.contacts} onSaveContact={saveContact} onDeleteContact={deleteContact}
         selected={selectedMarker} onSelect={setSelectedMarkerId} onClose={closeField}
         onSector={sector=>{closeField();setSelectedSectorId(sector.id);}}
-        onEdit={editMarker} onDelete={handleDeleteMarker} onRecover={recoverMarker} canRecover={Boolean(recoverable)}
+        onEdit={editMarker} onRemoveServiceAttachment={removeServiceAttachment} onDelete={handleDeleteMarker} onRecover={recoverMarker} canRecover={Boolean(recoverable)}
         onCenterMarker={m=>{closeField();setMapTarget({lat:m.latitude,lng:m.longitude});}}
         onOpenPortable={()=>{closeField();setPortableOpen(true);}}
         onMeasure={m=>{closeField();handleRouteToMarker(m);}} onHandover={exportHandover}
@@ -470,7 +497,7 @@ function LocalWorkspace() {
         onAlarm={handleToggleSos} alarm={isSosActive}
       /></ModalBoundary>}
 
-      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel geographicTargets={serviceTargets()} anchors={workspace.markers.filter(m=>m.savedName).map(m=>({id:m.id,label:m.savedName!,lat:m.latitude,lng:m.longitude}))} mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onDownload={downloadJson} onIncorporate={incorporateService}/></ModalBoundary>}
+      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel geographicTargets={serviceTargets()} anchors={workspace.markers.filter(m=>m.savedName).map(m=>({id:m.id,label:m.savedName!,lat:m.latitude,lng:m.longitude}))} mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onDownload={downloadJson} onIncorporate={incorporateService} onAttach={(target,report)=>modifyServiceAttachment(target,report)}/></ModalBoundary>}
 
       {!demo&&portableOpen&&<ModalBoundary error={error} label="Portable workspaces" onClose={()=>setPortableOpen(false)}><PortableWorkspacePanel workspace={workspace} currentView={currentView.current} onClose={()=>setPortableOpen(false)} onDownload={downloadJson} onApply={importPortable} onRestore={restoreLocal}/></ModalBoundary>}
 
