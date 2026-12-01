@@ -25,5 +25,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "feat/ca-a09-4-nve-warning-candidate": false
+    }
+  }
 }
