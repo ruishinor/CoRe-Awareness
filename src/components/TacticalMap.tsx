@@ -438,7 +438,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <circle cx="16" cy="15" r="5" fill="white"/>
         </svg>
       </div>}
-      <div data-map-overlay="map-actions" className="map-action-cluster absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
+      <div data-map-overlay="map-actions" data-placement-active={placementMode||areaEditing?true:undefined} className="map-action-cluster absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
         <div className="flex flex-wrap justify-end gap-1">
         {!sharedMode&&!placementMode&&!areaEditing&&<details ref={viewMenu} className="relative" onKeyDown={e=>{if(e.key==='Escape'&&viewMenu.current?.open){e.stopPropagation();viewMenu.current.open=false;viewMenu.current.querySelector('summary')?.focus();}}}>
           <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>

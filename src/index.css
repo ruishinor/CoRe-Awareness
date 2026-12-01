@@ -108,4 +108,5 @@
 @media (min-width: 800px) and (max-height: 500px) {
   .map-workspace-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); }
   .map-workspace-header > .map-workspace-search { display: flex; flex-direction: column; justify-content: center; }
+  .map-action-cluster:not([data-placement-active]) { flex-direction: row; align-items: flex-start; max-width: 78%; flex-wrap: wrap; justify-content: flex-end; }
 }
