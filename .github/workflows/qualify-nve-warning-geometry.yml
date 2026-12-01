@@ -1,0 +1,60 @@
+name: Qualify alternative NVE warning geometry
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize]
+    paths: ['.github/workflows/qualify-nve-warning-geometry.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-probe:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feat/ca-a09-4-nve-warning-candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Bounded metadata and sample request (no workspace data)
+        run: |
+          python3 - <<'PY'
+          import json, urllib.parse, urllib.request, datetime
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          base='https://gis3.nve.no/map/rest/services/Mapservices/VARSEL_PUBLISERT/MapServer/'
+          def read(layer,params):
+              url=base+str(layer)+'/query?'+urllib.parse.urlencode(params)
+              req=urllib.request.Request(url,headers={'Accept':'application/json, application/geo+json','User-Agent':'CoRe-Awareness/source-qualification (github.com/ruishinor/CoRe-Awareness)'})
+              with opener.open(req,timeout=20) as res:
+                  data=res.read(4*1024*1024+1)
+                  if len(data)>4*1024*1024: raise ValueError('Response exceeds bound')
+                  payload=json.loads(data)
+                  if 'error' in payload: raise ValueError(str(payload['error'])[:400])
+                  print(json.dumps({'layer':layer,'http':res.status,'bytes':len(data),'content_type':res.headers.get('Content-Type')}))
+                  return payload
+          failures=0
+          print('Probe UTC:', datetime.datetime.now(datetime.timezone.utc).isoformat())
+          for layer in (0,1):
+              try:
+                  count=read(layer,{'where':'1=1','returnCountOnly':'true','f':'json'})['count']
+                  if type(count) is not int or count<0: raise ValueError('Invalid count')
+                  print(json.dumps({'layer':layer,'all_rows_not_active_warning_count':count}))
+                  if count:
+                      sample=read(layer,{'where':'1=1','outFields':'OBJECTID,varselID,typeVarsel,AktsomhetsNivaa,gyldigFraTid,gyldigTilTid,publisertTid,ErPublisert,versjon,masterID,hendelseID,capStatus','returnGeometry':'true','outSR':'4326','orderByFields':'publisertTid DESC,OBJECTID ASC','resultRecordCount':'1','f':'geojson'})
+                      fs=sample.get('features')
+                      if sample.get('type')!='FeatureCollection' or not isinstance(fs,list) or len(fs)!=1: raise ValueError('Unexpected sample shape')
+                      for f in fs:
+                          g=f.get('geometry') or {}
+                          if g.get('type') not in ('Polygon','MultiPolygon'): raise ValueError('Unsupported sample geometry')
+                          def points(v):
+                              if isinstance(v,list) and len(v)>=2 and all(isinstance(x,(float,int)) for x in v[:2]):
+                                  yield v[:2]
+                              elif isinstance(v,list):
+                                  for x in v: yield from points(x)
+                          ps=list(points(g.get('coordinates')))
+                          if not ps or any(not (-180<=x<=180 and -90<=y<=90) for x,y in ps): raise ValueError('Invalid coordinate bounds')
+                          print(json.dumps({'layer':layer,'geometry':g['type'],'positions':len(ps),'properties':f.get('properties'),'transfer_limit':sample.get('exceededTransferLimit'),'bbox':[min(x for x,y in ps),min(y for x,y in ps),max(x for x,y in ps),max(y for x,y in ps)]}))
+              except Exception as exc:
+                  failures+=1
+                  print('Layer',layer,'probe failed:',str(exc)[:500])
+          if failures: raise SystemExit(1)
+          PY
