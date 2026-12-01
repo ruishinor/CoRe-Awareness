@@ -1,7 +1,7 @@
+import type {ExternalReport,ServiceAttachment} from './domain/serviceAwareness';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Navigation, 
-  MessageSquare, 
   AlertOctagon, 
   Compass, 
   Mountain, 
@@ -42,6 +42,7 @@ import { ElevationChartModal } from './components/ElevationChartModal';
 import { OfflineManagerModal } from './components/OfflineManagerModal';
 import { SectorDetailsModal } from './components/SectorDetailsModal';
 import { AndroidCodeModal } from './components/AndroidCodeModal';
+import type {GeographicTarget} from './components/MunicipalityLookup';
 import { ServicesPanel } from './components/ServicesPanel';
 import { FieldPanel } from './components/FieldPanel';
 import { ModalBoundary } from './components/ModalBoundary';
@@ -124,11 +125,46 @@ function LocalWorkspace() {
       return {...w,markers:w.markers.map(m=>m.id===id?after:m),changes:[...w.changes,change('marker','edit',before,after,at)]};
     });
   }
-  function incorporateService(lat:number,lng:number,notes:string,reference:string){
+  function serviceTargets():GeographicTarget[]{
+    const targets:GeographicTarget[]=[];
+    const v=currentView.current;if(v)targets.push({id:'centre',label:'Current map centre',target:{kind:'point',position:[v.lng,v.lat]}});
+    for(const m of workspace.markers)targets.push({id:'marker:'+m.id,label:(m.savedName?'Saved location: '+m.savedName:'Marker: '+(m.remarks.split('\n')[0]||m.type).slice(0,70)),target:{kind:'point',position:[m.longitude,m.latitude]}});
+    for(const a of workspace.areas)targets.push({id:'area:'+a.id,label:'Area: '+a.name,target:{kind:'area',ring:a.coordinates.map(toGeoPosition)}});
+    for(const s of workspace.sectors)targets.push({id:'sector:'+s.id,label:'Sector: '+s.name,target:{kind:'area',ring:s.coordinates.map(toGeoPosition)}});
+    if(userLocation.source==='device'&&positionStatus!=='stale')targets.push({id:'device',label:'Current device fix (local only)',target:{kind:'point',position:[userLocation.lng,userLocation.lat]}});
+    if(userLocation.source==='manual')targets.push({id:'manual',label:'Manually reported position',target:{kind:'point',position:[userLocation.lng,userLocation.lat]}});
+    return targets;
+  }
+  function incorporateService(lat:number,lng:number,notes:string,reference:string,serviceSourceId:string){
     if(demo||!isMapLatLng(lat,lng)||notes.length>2000)return false;
     const at=Date.now();
-    const marker:typeof workspace.markers[number]={id:newId(),type:'INFORMATION',latitude:lat,longitude:lng,createdBy:ACTOR,timestamp:at,remarks:notes,freeNotes:notes,observation:observation('import',null,at,ACTOR,reference)};
+    const marker:typeof workspace.markers[number]={id:newId(),type:'INFORMATION',latitude:lat,longitude:lng,createdBy:ACTOR,timestamp:at,remarks:notes,freeNotes:notes,observation:{...observation('import',null,at,ACTOR,reference),serviceSourceId}};
     return commit(w=>({...w,markers:[marker,...w.markers],changes:[...w.changes,change('marker','create',null,marker,at)]}));
+  }
+  function modifyServiceAttachment(target:string,report:ExternalReport|null,removeId?:string){
+    if(demo)return false;
+    const at=Date.now(),kind=target.startsWith('marker:')?'marker':target.startsWith('area:')?'area':null;
+    if(!kind)return false;const id=target.slice(kind.length+1);
+    const nextLinks=(existing:ServiceAttachment[]|undefined)=>{
+      const links=existing??[];
+      if(removeId){if(!links.some(x=>x.id===removeId))throw Error('Source attachment no longer exists.');return links.filter(x=>x.id!==removeId);}
+      if(!report||links.length>=20)throw Error('A record can have up to 20 source attachments.');
+      return [...links,{id:newId(),sourceId:report.sourceId,report,recordedAt:at}];
+    };
+    return commit(w=>{
+      if(kind==='marker'){
+        const before=w.markers.find(m=>m.id===id);if(!before)throw Error('Marker no longer exists.');
+        const after={...before,serviceAttachments:nextLinks(before.serviceAttachments),observation:{...before.observation,modifiedAt:at}};
+        return {...w,markers:w.markers.map(m=>m.id===id?after:m),changes:[...w.changes,change('marker','edit',before,after,at)]};
+      }
+      const before=w.areas.find(a=>a.id===id);if(!before)throw Error('Area no longer exists.');
+      const after={...before,serviceAttachments:nextLinks(before.serviceAttachments),observation:{...before.observation,modifiedAt:at}};
+      return {...w,areas:w.areas.map(a=>a.id===id?after:a),changes:[...w.changes,change('area','edit',before,after,at)]};
+    });
+  }
+  function removeServiceAttachment(target:string,id:string){
+    if(!window.confirm('Remove this source attachment from the current record? Earlier workspace history and backups may retain it.'))return false;
+    return modifyServiceAttachment(target,null,id);
   }
   function exportHandover(){
     if(demo||!window.confirm('Export all local records, including contacts, notes, manually reported position and change history? Transfer only to the intended recipient. No receipt is confirmed.'))return;
@@ -156,7 +192,7 @@ function LocalWorkspace() {
   function switchMode() {clearTransient();setDemo(v=>!v);}
   function resetLocal(remove:boolean) {
     if(demo)return;
-    if(window.confirm(remove?'Delete the saved local workspace, including its change history?':'Replace the saved local workspace with an empty one? Export first if needed.')&&reset(remove)){clearTransient();restoreMapView({lat:BASE_OPERATIONAL_CENTER[0],lng:BASE_OPERATIONAL_CENTER[1],zoom:15,basemap:'dark'});}
+    if(window.confirm(remove?'Delete the saved local workspace, including its change history? Saved service reports and bookmarks remain separate.':'Replace the saved local workspace with an empty one? Saved service reports and bookmarks remain separate. Export first if needed.')&&reset(remove)){clearTransient();restoreMapView({lat:BASE_OPERATIONAL_CENTER[0],lng:BASE_OPERATIONAL_CENTER[1],zoom:15,basemap:'dark'});}
   }
   function restoreLocal(data:unknown) {
     if(demo)throw new Error('Switch to the local workspace first.');
@@ -310,7 +346,7 @@ function LocalWorkspace() {
         return {...w,sectors:w.sectors.map(s=>s.id===draft.id?after:s),changes:[...w.changes,change('sector','edit',before,after,at)]};
       }
       const before=w.areas.find(a=>a.id===draft.id);
-      const after:GeographicArea={id:draft.id,name:draft.name,purpose:draft.purpose,notes:draft.notes,coordinates,areaKm2,color:draft.color,fillOpacity:draft.fillOpacity,visible:draft.visible,observation:before?{...before.observation,modifiedAt:at}:observation('manual',at,at)};
+      const after:GeographicArea={...(before?.serviceAttachments?{serviceAttachments:before.serviceAttachments}:{}),id:draft.id,name:draft.name,purpose:draft.purpose,notes:draft.notes,coordinates,areaKm2,color:draft.color,fillOpacity:draft.fillOpacity,visible:draft.visible,observation:before?{...before.observation,modifiedAt:at}:observation('manual',at,at)};
       const displayOnly=before&&JSON.stringify({...before,fillOpacity:0,visible:false,observation:null})===JSON.stringify({...after,fillOpacity:0,visible:false,observation:null});
       if(displayOnly&&before)after.observation=before.observation;
       return {...w,areas:before?w.areas.map(a=>a.id===after.id?after:a):[...w.areas,after],changes:displayOnly?w.changes:[...w.changes,change('area',before?'edit':'create',before??null,after,at)]};
@@ -339,7 +375,8 @@ function LocalWorkspace() {
 
   return (
     <div className="relative w-full h-[100dvh] flex flex-col bg-zinc-950 text-zinc-100 overflow-y-auto font-sans">
-      {/* Top High-Contrast Tactical Status Bar */}
+      {/* Header and search share one overlay anchor, preserving access to both controls. */}
+      <div className={'relative z-40 shrink-0'+(!demo?' map-workspace-header':'')}>
       <TopStatusBar
         callsign={callsign}
         locationSource={positionStatus}
@@ -356,19 +393,21 @@ function LocalWorkspace() {
         now={now}
         onOpenField={()=>{setSelectedMarkerId(null);setFieldOpen(true);}}
         onOpenServices={()=>setServicesOpen(true)}
+        onOpenPortable={()=>setPortableOpen(true)}
         onStopAlarm={handleToggleSos}
         onOpenOfflineManager={() => setIsOfflineOpen(true)}
         onOpenExportCop={handleExportCop}
         onCenterUser={handleCenterUser}
         workspaceTools={<div className="border-t border-zinc-700 pt-2 text-sm flex flex-wrap gap-2 items-center">
+        <button className="underline min-h-[44px]" title="Local message log" onClick={()=>{setIsChatOpen(true);setUnreadChatCount(0);}}>Local message log{unreadChatCount>0?' ('+unreadChatCount+' unread)':''}</button>
         <button className="underline min-h-[44px]" onClick={switchMode}>{demo?'Open local workspace':'View fictional demo'}</button>
         {!demo&&workspace.manualPosition&&<button className="underline min-h-[44px]" onClick={()=>{if(commit(w=>({...w,manualPosition:null})))setActiveRoute(null);}}>Resume device location</button>}
-        {!demo&&<button className="underline min-h-[44px]" onClick={()=>setPortableOpen(true)}>Portable workspaces</button>}
         {!demo&&<span>{workspace.markers.length} markers · {workspace.sectors.length} sectors · {workspace.changes.length} changes</span>}
       </div>}
       />
 
       {!demo&&<PlaceSearch markers={workspace.markers} offline={offline.localMap} onCenter={r=>setMapTarget({lat:r.lat,lng:r.lng})} onCreate={r=>{if(r.source==='Kartverket')setPendingDropCoords({lat:r.lat,lng:r.lng,search:r});}} onOpen={id=>{setSelectedMarkerId(id);setFieldOpen(true);}}/>}
+      </div>
       {error&&!fieldOpen&&!pendingDropCoords&&!isChatOpen&&!isElevationOpen&&!isOfflineOpen&&!selectedSector&&!isAndroidCodeOpen&&<div role="alert" className="relative z-[1100] bg-red-950 text-red-100 p-2 text-xs">{error} <button className="underline" onClick={()=>location.reload()}>Reload</button></div>}
       {/* Main Interactive Map Canvas */}
       <main className="relative isolate flex-1 w-full min-h-[240px] overflow-hidden">
@@ -383,6 +422,7 @@ function LocalWorkspace() {
           areas={demo?undefined:workspace.areas}
           onSaveArea={saveArea}
           onDeleteArea={deleteArea}
+          onRemoveServiceAttachment={removeServiceAttachment}
           activeRoute={activeRoute}
           tileMode={tileMode}
           localMap={offline.localMap}
@@ -402,7 +442,7 @@ function LocalWorkspace() {
         />
 
         {/* Primary Tactical Floating Action Buttons (Large 48dp+ for Gloved Use) */}
-        <div className="absolute bottom-12 right-3 z-[1000] flex flex-col items-end gap-3.5 pointer-events-auto">
+        <div data-map-overlay="floating-actions" className="absolute bottom-8 right-3 z-[1000] flex items-end gap-2 pointer-events-auto">
           {/* Active Route / Elevation Profile Button (Appears when route active) */}
           {activeRoute && (
             <button
@@ -413,23 +453,6 @@ function LocalWorkspace() {
               <Mountain className="w-6 h-6" />
             </button>
           )}
-
-          {/* Open Low-Bandwidth Chat FAB */}
-          <button
-            onClick={() => {
-              setIsChatOpen(true);
-              setUnreadChatCount(0);
-            }}
-            title="Local message log" aria-label="Local message log"
-            className="relative w-13 h-13 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 text-zinc-100 border border-zinc-700 shadow-xl flex items-center justify-center transition-transform active:scale-95"
-          >
-            <MessageSquare className="w-6 h-6 text-sky-400" />
-            {unreadChatCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center animate-bounce">
-                {unreadChatCount}
-              </span>
-            )}
-          </button>
 
           {/* Center Location FAB */}
           <button
@@ -449,7 +472,7 @@ function LocalWorkspace() {
         contacts={workspace.contacts} onSaveContact={saveContact} onDeleteContact={deleteContact}
         selected={selectedMarker} onSelect={setSelectedMarkerId} onClose={closeField}
         onSector={sector=>{closeField();setSelectedSectorId(sector.id);}}
-        onEdit={editMarker} onDelete={handleDeleteMarker} onRecover={recoverMarker} canRecover={Boolean(recoverable)}
+        onEdit={editMarker} onRemoveServiceAttachment={removeServiceAttachment} onDelete={handleDeleteMarker} onRecover={recoverMarker} canRecover={Boolean(recoverable)}
         onCenterMarker={m=>{closeField();setMapTarget({lat:m.latitude,lng:m.longitude});}}
         onOpenPortable={()=>{closeField();setPortableOpen(true);}}
         onMeasure={m=>{closeField();handleRouteToMarker(m);}} onHandover={exportHandover}
@@ -457,7 +480,7 @@ function LocalWorkspace() {
         onAlarm={handleToggleSos} alarm={isSosActive}
       /></ModalBoundary>}
 
-      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onIncorporate={incorporateService}/></ModalBoundary>}
+      {!demo&&servicesOpen&&<ModalBoundary error={error} label="Services & disruptions" onClose={()=>setServicesOpen(false)}><ServicesPanel geographicTargets={serviceTargets()} anchors={workspace.markers.filter(m=>m.savedName).map(m=>({id:m.id,label:m.savedName!,lat:m.latitude,lng:m.longitude}))} mapCenter={currentView.current} onClose={()=>setServicesOpen(false)} onDownload={downloadJson} onIncorporate={incorporateService} onAttach={(target,report)=>modifyServiceAttachment(target,report)}/></ModalBoundary>}
 
       {!demo&&portableOpen&&<ModalBoundary error={error} label="Portable workspaces" onClose={()=>setPortableOpen(false)}><PortableWorkspacePanel workspace={workspace} currentView={currentView.current} onClose={()=>setPortableOpen(false)} onDownload={downloadJson} onApply={importPortable} onRestore={restoreLocal}/></ModalBoundary>}
 

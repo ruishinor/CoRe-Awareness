@@ -1,3 +1,4 @@
+import {ServiceAttachmentList} from './ServiceAttachmentList';
 import React,{useEffect,useRef,useState} from 'react';
 import L from 'leaflet';
 import type {GeographicArea,OperationalSector} from '../types/cop';
@@ -5,15 +6,17 @@ import {normalizeSectorRing,sectorAreaKm2,toGeoPosition,isMapLatLng,type LatLng}
 import {AdaptiveNotes} from './MarkerSelectionSheet';
 
 export type AreaDraft={id:string;name:string;purpose:string;notes:string;color:string;fillOpacity:number;visible:boolean;coordinates:LatLng[];sector:boolean};
-type Props={map:L.Map;areas:GeographicArea[];sectors:OperationalSector[];onSave:(draft:AreaDraft)=>boolean;onDelete:(id:string)=>boolean;onEditing:(editing:boolean)=>void;onClose?:()=>void};
+type Props={map:L.Map;areas:GeographicArea[];sectors:OperationalSector[];onSave:(draft:AreaDraft)=>boolean;onDelete:(id:string)=>boolean;onRemoveServiceAttachment?:(target:string,id:string)=>boolean;onEditing:(editing:boolean)=>void;onClose?:()=>void};
 const button='min-h-[44px] px-2 py-1 border border-zinc-600 bg-zinc-800 rounded text-sm text-zinc-100 disabled:opacity-50';
 const field='block w-full min-h-[44px] rounded bg-zinc-950 border border-zinc-600 px-2 py-1 text-base';
 const initial=():AreaDraft=>({id:crypto.randomUUID(),name:'',purpose:'',notes:'',color:'#0891b2',fillOpacity:.22,visible:true,coordinates:[],sector:false});
 function validate(d:AreaDraft){try{const ring=normalizeSectorRing(d.coordinates.map(toGeoPosition));return {ring,size:sectorAreaKm2(ring),error:''};}catch(e){return {ring:null,size:0,error:e instanceof Error?e.message:'Invalid area'};}}
-export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
+export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing,onRemoveServiceAttachment}:Props){
  const [open,setOpen]=useState(false),[draft,setDraft]=useState<AreaDraft|null>(null),[selected,setSelected]=useState<number|null>(null),[error,setError]=useState('');
  const layer=useRef<L.LayerGroup|null>(null),preview=useRef<L.LayerGroup|null>(null);
  const editing=Boolean(draft);
+ const menu=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(!open||editing)return;const dismiss=(e:Event)=>{if(e.target instanceof Node&&!menu.current?.contains(e.target))setOpen(false);};document.addEventListener('pointerdown',dismiss,true);document.addEventListener('focusin',dismiss);return()=>{document.removeEventListener('pointerdown',dismiss,true);document.removeEventListener('focusin',dismiss);};},[open,editing]);
  useEffect(()=>{onEditing(editing);return()=>onEditing(false);},[editing,onEditing]);
  useEffect(()=>{const g=L.layerGroup().addTo(map),p=L.layerGroup().addTo(map);layer.current=g;preview.current=p;return()=>{g.remove();p.remove();layer.current=null;preview.current=null;};},[map]);
  function begin(d:AreaDraft){setDraft({...d,coordinates:d.coordinates.map(p=>[...p] as LatLng)});setSelected(null);setError('');setOpen(true);if(d.coordinates.length)map.fitBounds(L.latLngBounds(d.coordinates),{padding:[60,60],maxZoom:17,animate:false});}
@@ -48,18 +51,19 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  function remove(){if(!draft||selected===null)return;setDraft({...draft,coordinates:draft.coordinates.filter((_,i)=>i!==selected)});setSelected(null);}
  const result=draft?validate(draft):null;
  function save(){if(!draft||!result?.ring||!draft.name.trim())return;try{if(onSave({...draft,name:draft.name.trim(),coordinates:result.ring})){setDraft(null);setSelected(null);setError('');setOpen(false);}}catch(e){setError(e instanceof Error?e.message:'Not saved');}}
- return <>
+ return <div ref={menu} className="relative" onKeyDown={e=>{if(e.key==='Escape'&&open&&!editing){e.stopPropagation();setOpen(false);menu.current?.querySelector('button')?.focus();}}}>
  {!editing&&<button type="button" className={button+' shadow-lg'} onClick={()=>setOpen(v=>!v)} aria-expanded={open}>Areas</button>}
- {open&&!draft&&<div className="absolute right-0 top-full w-[min(300px,80vw)] max-h-[55dvh] overflow-auto bg-zinc-950 border border-zinc-600 rounded-lg p-2 space-y-2 shadow-xl" aria-label="Manage areas">
+ {open&&!draft&&<div data-map-overlay="areas" className="absolute z-10 right-0 top-full w-[min(300px,80vw)] max-h-[min(55dvh,calc(100dvh-12rem))] overflow-auto bg-zinc-950 border border-zinc-600 rounded-lg p-2 space-y-2 shadow-xl" aria-label="Manage areas">
  <div className="flex items-center justify-between"><strong>Areas and boundaries</strong><button className={button} onClick={()=>setOpen(false)}>Close</button></div>
  <button className={button+' w-full'} onClick={()=>begin(initial())}>Create area</button>
  {areas.map(a=><div key={a.id} className="border border-zinc-700 rounded p-2 space-y-1"><strong className="break-words">{a.name}</strong><p className="text-xs">{a.areaKm2.toFixed(3)} km² · {a.purpose||'General area'}</p>
+ <ServiceAttachmentList items={a.serviceAttachments} onRemove={onRemoveServiceAttachment?id=>onRemoveServiceAttachment('area:'+a.id,id):undefined}/>
  <label className="flex items-center gap-2 min-h-[44px]"><input type="checkbox" checked={a.visible} onChange={e=>onSave({...a,sector:false,visible:e.target.checked})}/>Show area</label>
  <label className="block text-sm">Fill opacity {Math.round(a.fillOpacity*100)}%<input type="range" className="block w-full min-h-[44px]" min={0} max={100} value={Math.round(a.fillOpacity*100)} onChange={e=>onSave({...a,sector:false,fillOpacity:Number(e.target.value)/100})}/></label>
  <div className="flex flex-wrap gap-1"><button className={button} onClick={()=>editArea(a)}>Edit {a.name}</button><button className={button} onClick={()=>map.fitBounds(L.latLngBounds(a.coordinates),{padding:[50,50],maxZoom:17,animate:false})}>Fit area</button><button className={button+' text-red-200'} onClick={()=>onDelete(a.id)}>Delete area</button></div></div>)}
  {sectors.length>0&&<><h3 className="font-semibold">Operational sectors</h3>{sectors.map(s=><button key={s.id} className={button+' w-full text-left'} onClick={()=>editSector(s)}>Edit boundary: {s.name}</button>)}</>}
  </div>}
- {draft&&<div className="fixed inset-x-2 bottom-2 sm:left-auto sm:right-3 sm:w-96 z-[1100] max-h-[44dvh] flex flex-col bg-zinc-950 border border-zinc-600 rounded-lg shadow-xl text-sm" aria-label="Edit area boundary">
+ {draft&&<div data-map-overlay="area-editor" className="fixed inset-x-2 bottom-2 sm:left-auto sm:right-3 sm:w-96 z-[1100] max-h-[44dvh] flex flex-col bg-zinc-950 border border-zinc-600 rounded-lg shadow-xl text-sm" aria-label="Edit area boundary">
  <header className="flex justify-between items-center p-2 shrink-0"><strong>{draft.sector?'Edit sector boundary':'Edit geographical area'}</strong><button className={button} onClick={()=>{setDraft(null);setSelected(null);setError('');setOpen(false);}}>Cancel</button></header>
  <div className="overflow-y-auto min-h-0 px-2 pb-2 space-y-2">
  <p>Pan the map to the center pin, then add a vertex. Drag numbered vertices to move them.</p>
@@ -78,5 +82,5 @@ export function AreaTools({map,areas,sectors,onSave,onDelete,onEditing}:Props){
  </div>
  <div className="p-2 border-t border-zinc-700 shrink-0"><button className={button+' bg-sky-800 w-full'} disabled={!result?.ring||!draft.name.trim()} onClick={save}>Save boundary</button></div>
  </div>}
- </>;
+ </div>;
 }

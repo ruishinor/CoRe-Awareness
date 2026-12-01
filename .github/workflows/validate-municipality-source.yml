@@ -1,0 +1,17 @@
+name: Verify Kartverket pilot boundary acquisition
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/domain/municipalityBoundaries.ts'
+      - 'scripts/verify-municipality-source.mjs'
+permissions:
+  contents: read
+jobs:
+  boundary-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun scripts/verify-municipality-source.mjs
