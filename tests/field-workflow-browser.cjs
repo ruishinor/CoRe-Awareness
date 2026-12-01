@@ -94,18 +94,19 @@ const path=require('node:path');
    const n=await page.evaluate(()=>{
     const map=document.querySelector('main .leaflet-container');if(!map)return 0;
     const m=map.getBoundingClientRect();
-    const blockers=[...document.querySelectorAll('[data-map-overlay],main .leaflet-control')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>e.getBoundingClientRect());
+    // Hit testing measures actual map input availability, not rectangles of closed details or transparent wrappers.
+    // This is not a measurement of painted/visually unobscured pixels.
     let usable=0,total=0;
     const step=8;
-    for(let y=step/2;y<innerHeight;y+=step)for(let x=step/2;x<innerWidth;x+=step){total++;if(x>=m.left&&x<m.right&&y>=m.top&&y<m.bottom&&!blockers.some(b=>x>=b.left&&x<b.right&&y>=b.top&&y<b.bottom)&&document.elementFromPoint(x,y)?.closest('.leaflet-container'))usable++;}
+    for(let y=step/2;y<innerHeight;y+=step)for(let x=step/2;x<innerWidth;x+=step){total++;const hit=document.elementFromPoint(x,y);if(x>=m.left&&x<m.right&&y>=m.top&&y<m.bottom&&hit?.closest('.leaflet-container')===map&&!hit.closest('[data-map-overlay],.leaflet-control'))usable++;}
     return usable/total;
-   });results.push(label+' '+state+': sampled unobstructed map area '+(n*100).toFixed(1)+'% of viewport');return n;
+   });results.push(label+' '+state+': sampled map input hit-test share '+(n*100).toFixed(1)+'% of viewport');return n;
   };
   await page.screenshot({path:path.join(output,label+'-initial-resting.png')});
   const resting=await fraction('resting');
   console.log(label+' resting '+(100*resting).toFixed(1)+'%; geometry '+JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('.map-workspace-header, main .leaflet-container,[data-map-overlay],main .leaflet-control')].filter(e=>e.getClientRects().length).map(e=>{const b=e.getBoundingClientRect();return {element:e.getAttribute('data-map-overlay')||e.className,x:b.x,y:b.y,width:b.width,height:b.height};}))));
   const floor=label==='landscape'?.36:label==='narrow'?.37:.50;
-  assert.ok(resting>floor,'resting map has too little unobstructed space: '+label+' '+resting);
+  assert.ok(resting>floor,'resting map has too little interactive space: '+label+' '+resting);
   assert.equal(await page.locator('[data-map-overlay="map-actions"]').evaluate(e=>getComputedStyle(e).pointerEvents),'none','empty map action spacing must pass through input');
   assert.equal(await page.getByRole('button',{name:'Add marker',exact:true}).evaluate(e=>getComputedStyle(e).pointerEvents),'auto','primary map action remains interactive');
   assert.equal(await page.evaluate(()=>{const a=document.querySelector('[data-map-overlay="map-actions"]').getBoundingClientRect(),b=document.querySelector('[data-map-overlay="orientation"]').getBoundingClientRect();return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;}),false,'orientation and map action clusters overlap');
@@ -113,6 +114,12 @@ const path=require('node:path');
   const noCollision=async()=>assert.equal(await page.evaluate(()=>{const a=document.querySelector('[data-map-overlay="map-actions"]').getBoundingClientRect(),b=document.querySelector('[data-map-overlay="floating-actions"]').getBoundingClientRect();return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;}),false,'Map actions and positioning controls collide');await noCollision();
   await search.fill('Synthetic');await page.getByRole('button',{name:'Close search'}).waitFor();await fraction('search expanded');
   await settings.click();assert.equal(await page.getByRole('button',{name:'Close search'}).count(),0);await fraction('settings expanded');
+  const status=page.getByRole('button',{name:'System status',exact:true});
+  assert.equal(await status.getAttribute('aria-expanded'),'false');
+  await status.click();assert.equal(await status.getAttribute('aria-expanded'),'true');assert.equal(await settings.evaluate(e=>e.parentElement.open),true);
+  await page.locator('#settings-system-status').getByText('No emergency dispatch',{exact:true}).waitFor();
+  await fraction('settings system details expanded');await status.click();assert.equal(await status.getAttribute('aria-expanded'),'false');
+  await page.screenshot({path:path.join(output,label+'-settings.png')});
   await search.click();assert.equal(await settings.evaluate(e=>e.parentElement.open),false);
   await page.keyboard.press('Escape');assert.equal(await page.getByRole('button',{name:'Close search'}).count(),0);
   await mapView.click();await page.getByRole('button',{name:'Restore default map view'}).waitFor();await fraction('map view expanded');

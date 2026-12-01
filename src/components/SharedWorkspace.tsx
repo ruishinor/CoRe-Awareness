@@ -14,8 +14,8 @@ type Snapshot={session:Session;actor:Actor;role:Role;objects:SharedObject[];memb
 type Command={commandId:string;objectId:string;expectedRevision:number;kind:SharedObject['kind'];operation:'create'|'update'|'delete';observedAt:number|null;payload:unknown};
 class ApiError extends Error{constructor(public status:number,message:string){super(message);}}
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Unexpected error';
-async function api<T>(path:string,method='GET',payload?:unknown):Promise<T>{
-  const res=await fetch('/api/shared'+path,{method,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000),...(payload===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})});
+async function api<T>(path:string,method='GET',payload?:unknown,signal?:AbortSignal):Promise<T>{
+  const res=await fetch('/api/shared'+path,{method,credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),...(payload===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})});
   let data:unknown;try{data=await res.json();}catch{throw new Error('Shared service response unavailable');}
   if(!res.ok)throw new ApiError(res.status,typeof (data as {error?:unknown})?.error==='string'?(data as {error:string}).error:'Request rejected');
   return data as T;
@@ -65,15 +65,26 @@ function SessionView({actor,id,onExit}:{actor:Actor;id:string;onExit:()=>void}){
   const [pin,setPin]=useState<{lat:number;lng:number}|null>(null),[type,setType]=useState<MarkerType>('WATER'),[remarks,setRemarks]=useState('');
   const [selected,setSelected]=useState<{object:SharedObject;remarks:string}|null>(null),[message,setMessage]=useState(''),[sectorName,setSectorName]=useState(''),[ring,setRing]=useState(''),[invitation,setInvitation]=useState('');
   const [clock,setClock]=useState(Date.now()),[tiles,setTiles]=useState(false),[panel,setPanel]=useState(true);
-  const inFlight=useRef(false),active=useRef(true);
+  const actionInFlight=useRef(false),pollRequest=useRef<AbortController|null>(null),active=useRef(true);
   useEffect(()=>{active.current=true;try{const raw=localStorage.getItem(storageKey);if(raw){const c=JSON.parse(raw) as Command;if(!c||typeof c.commandId!=='string'||typeof c.objectId!=='string'||!Number.isInteger(c.expectedRevision)||!['marker','sector','message'].includes(c.kind)||!['create','update','delete'].includes(c.operation))throw Error('Invalid pending command');setPending(c);}}catch{setStorageProblem(true);setStatus('Pending storage is unavailable or invalid. Editing blocked.');}finally{setPendingReady(true);}return()=>{active.current=false;};},[storageKey]);
   const apply=(s:Snapshot)=>{if(s.actor.id!==actor.id||s.session.id!==id)throw new Error('Session identity changed');if(active.current){setSnap(s);setOnline(true);setClock(Date.now());setStatus(v=>v==='Checking session…'?'Session loaded.':v);}};
   const fail=(e:unknown)=>{if(!active.current)return;if(e instanceof ApiError&&(e.status===401||e.status===404)){setUnavailable(true);setSnap(null);setOnline(false);setInvitation('');setSelected(null);setPin(null);setStatus('Session unavailable or access revoked.');}else{setOnline(false);setStatus(errorText(e));}};
-  const poll=useCallback(async()=>{if(inFlight.current)return;inFlight.current=true;try{apply(await api<Snapshot>(base));}catch(e){fail(e);}finally{inFlight.current=false;}},[base,actor.id]);
-  useEffect(()=>{void poll();const t=setInterval(()=>{setClock(Date.now());void poll();},3000);return()=>clearInterval(t);},[poll]);
+  const poll=useCallback(async()=>{
+    if(actionInFlight.current||pollRequest.current)return;
+    const controller=new AbortController();pollRequest.current=controller;
+    try{const snapshot=await api<Snapshot>(base,'GET',undefined,controller.signal);if(!controller.signal.aborted)apply(snapshot);}
+    catch(e){if(!controller.signal.aborted)fail(e);}
+    finally{if(pollRequest.current===controller)pollRequest.current=null;}
+  },[base,actor.id]);
+  useEffect(()=>{void poll();const t=setInterval(()=>{setClock(Date.now());void poll();},3000);return()=>{clearInterval(t);pollRequest.current?.abort();pollRequest.current=null;};},[poll]);
   const coordinator=snap?.role==='coordinator';
   const canEdit=online&&geography.online&&!busy&&!pending&&!storageProblem&&pendingReady&&!unavailableSession;
-  const run=async(fn:()=>Promise<void>)=>{if(inFlight.current||busy){setStatus('Another request is in progress. Try again.');return;}inFlight.current=true;setBusy(true);try{await fn();}catch(e){fail(e);}finally{inFlight.current=false;if(active.current)setBusy(false);}};
+  const run=async(fn:()=>Promise<void>)=>{
+    if(actionInFlight.current){setStatus('Another action is in progress. Try again.');return;}
+    // A background read must not discard a deliberate user action or overwrite its newer snapshot.
+    actionInFlight.current=true;pollRequest.current?.abort();pollRequest.current=null;setBusy(true);
+    try{await fn();}catch(e){fail(e);}finally{actionInFlight.current=false;if(active.current)setBusy(false);}
+  };
   function clearPending(expected?:Command){try{if(expected){const raw=localStorage.getItem(storageKey);if(raw!==null&&JSON.parse(raw)?.commandId!==expected.commandId)throw Error('Pending command changed in another tab');}localStorage.removeItem(storageKey);setPending(null);setStorageProblem(false);}catch{setStorageProblem(true);setStatus('Command state could not be cleared. Editing blocked.');}}
   async function send(c:Command){
     try{const receipt=await api<{commandId:string;committed:boolean}>(base+'/commands','POST',c);if(receipt.commandId!==c.commandId||receipt.committed!==true)throw Error('Commit unconfirmed');clearPending(c);setStatus(v=>v.includes('Editing blocked.')?v:'Command committed.');}
@@ -81,7 +92,7 @@ function SessionView({actor,id,onExit}:{actor:Actor;id:string;onExit:()=>void}){
     try{apply(await api<Snapshot>(base));}catch(e){fail(e);}
   }
   function submit(kind:Command['kind'],operation:Command['operation'],payload:unknown,old?:SharedObject){
-    if(!canEdit||inFlight.current){setStatus('Editing is temporarily unavailable. Try again after the current request.');return;}
+    if(!canEdit||actionInFlight.current){setStatus('Editing is temporarily unavailable. Try again after the current request.');return;}
     const c:Command={commandId:crypto.randomUUID(),objectId:old?.id??crypto.randomUUID(),expectedRevision:old?.revision??0,kind,operation,observedAt:operation==='delete'?null:kind==='sector'?(old?.observedAt??null):operation==='update'?(old?.observedAt??null):Date.now(),payload};
     try{if(localStorage.getItem(storageKey)!==null)throw Error('A pending command already exists in this browser. Reload to recover it.');localStorage.setItem(storageKey,JSON.stringify(c));setPending(c);}catch(e){setStorageProblem(true);setStatus(errorText(e));return;}
     setPin(null);setSelected(null);if(kind==='message')setMessage('');void run(()=>send(c));

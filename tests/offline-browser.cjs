@@ -26,7 +26,7 @@ const raw={osm3s:{timestamp_osm_base:'2026-01-01T00:00:00Z'},elements:[{type:'wa
   const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
   const tools=p=>p.locator('header summary').click();
   const modal=async p=>{await tools(p);await p.getByTitle('Local GeoJSON and offline limitations').click();};
-  const status=async(p,pattern,options)=>{await tools(p);await p.getByText(pattern).waitFor(options);await tools(p);};
+  const status=async(p,pattern,options)=>{await tools(p);const disclosure=p.getByRole('button',{name:'System status',exact:true});if(await disclosure.getAttribute('aria-expanded')!=='true')await disclosure.click();await p.getByText(pattern).waitFor(options);await disclosure.click();await tools(p);};
   const snap=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),key);
   const packageBytes=p=>p.evaluate(async()=>{const c=await caches.open('ca-geography-v1');const response=await c.match(location.origin+'/__ca_offline_geography__/oslo-north.json');return response?await response.text():null;});
   let page=await open();

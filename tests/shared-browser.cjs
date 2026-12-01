@@ -44,8 +44,15 @@ const assert=require('node:assert/strict');
     await click(b.page,'Add marker');
     await click(b.page,'Use pin location');
     await b.page.getByLabel('Remarks').fill('Synthetic browser marker');
-    await click(b.page,'Submit marker');
-    await b.page.getByRole('button',{name:'Synthetic browser marker · r1',exact:true}).waitFor();
+    // Hold one background GET across the deliberate submit; the mutation must not be dropped.
+    let releasePoll;const heldPoll=new Promise(resolve=>{releasePoll=resolve;});
+    const sessionUrl=url=>/\/api\/shared\/sessions\/[^/]+$/.test(url.pathname);
+    await b.page.route(sessionUrl,async route=>{await heldPoll;await route.continue().catch(()=>{});},{times:1});
+    try{
+      await b.page.waitForRequest(req=>req.method()==='GET'&&sessionUrl(new URL(req.url())),{timeout:15000});
+      await click(b.page,'Submit marker');
+      await b.page.getByRole('button',{name:'Synthetic browser marker · r1',exact:true}).waitFor({timeout:15000});
+    }finally{releasePoll();}
     await a.page.getByRole('button',{name:'Synthetic browser marker · r1',exact:true}).waitFor();
     await b.page.getByLabel('Message',{exact:true}).fill('Synthetic browser message');
     await click(b.page,'Send message');
