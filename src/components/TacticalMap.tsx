@@ -438,7 +438,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <circle cx="16" cy="15" r="5" fill="white"/>
         </svg>
       </div>}
-      <div data-map-overlay="map-actions" className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
+      <div data-map-overlay="map-actions" data-placement-active={placementMode||areaEditing?true:undefined} className="map-action-cluster absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1 max-w-[55%]">
         <div className="flex flex-wrap justify-end gap-1">
         {!sharedMode&&!placementMode&&!areaEditing&&<details ref={viewMenu} className="relative" onKeyDown={e=>{if(e.key==='Escape'&&viewMenu.current?.open){e.stopPropagation();viewMenu.current.open=false;viewMenu.current.querySelector('summary')?.focus();}}}>
           <summary className="min-h-[44px] flex items-center px-3 bg-zinc-900 border border-zinc-700 rounded-lg text-xs cursor-pointer">Map view</summary>
@@ -478,20 +478,14 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       </div>
 
       {/* Fixed north-up orientation. No inferred or simulated device heading. */}
-      <div data-map-overlay="orientation" className="absolute top-3 left-3 z-[1000] pointer-events-none flex flex-col items-center">
-        <div 
-          className="w-11 h-11 rounded-full bg-zinc-950/85 backdrop-blur border border-zinc-700 shadow-lg flex items-center justify-center transition-transform"
-          style={{ transform: 'none' }}
-        >
-          <div className="flex flex-col items-center text-[10px] font-bold">
-            <span className="text-red-500">N</span>
-            <span className="text-zinc-600">|</span>
+      <div data-map-overlay="orientation" className="absolute top-3 left-3 z-[1000] pointer-events-none flex flex-col items-start max-w-[36%] sm:max-w-[160px] gap-1">
+        <div className="flex items-start gap-1 bg-zinc-950/90 border border-zinc-700 rounded-lg px-1.5 py-1">
+          <span aria-hidden="true" className="text-red-400 text-xs font-bold">N</span>
+          <div className="text-[10px] leading-tight text-zinc-200">
+            <span className="block">Map: north-up · 0°</span>
+            <span className="block text-zinc-400">Device heading unavailable</span>
           </div>
         </div>
-        <span className="mt-1 text-[10px] font-mono text-zinc-400 bg-zinc-950/80 px-1.5 py-0.5 rounded border border-zinc-800">
-          Map: north-up · 0°
-        </span>
-        <span className="text-[10px] text-zinc-400 bg-zinc-950/80 px-1.5 rounded">Device heading unavailable</span>
         <span role="status" className="text-xs max-w-[135px] text-amber-200 bg-zinc-950/90 px-1.5 py-1 rounded">{coverage}</span>
         {localMap&&offlinePackage&&<button className="pointer-events-auto bg-zinc-900 border border-zinc-700 rounded p-2 min-h-[44px] text-xs" onClick={()=>{const [w,s,e,n]=PILOT.bounds;mapInstanceRef.current?.fitBounds([[s,w],[n,e]],{padding:[30,30],animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches});}}>Show pilot</button>}
       </div>

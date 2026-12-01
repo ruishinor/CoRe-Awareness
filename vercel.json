@@ -28,7 +28,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "feat/ca-a09-2-source-directory": false
+      "feat/ca-a09-2-source-directory": false,
+      "feat/ca-r05-map-footprint": false
     }
   }
 }
