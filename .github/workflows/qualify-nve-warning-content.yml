@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Probe documented JSON and CAP endpoints (no workspace data)
+      - name: Probe documented legacy v1.0.8 JSON and CAP endpoints (no workspace data)
         run: |
           python3 - <<'PY'
           import datetime, json, urllib.parse, urllib.request, urllib.error, xml.etree.ElementTree as ET
@@ -34,8 +34,9 @@ jobs:
               return ET.fromstring(body)
           failures=0
           for kind in ('flood','landslide'):
-              base='https://api01.nve.no/hydrology/forecast/'+kind+'/v1.0.10/'
-              print('Source',kind,day)
+              # Separate documented legacy candidate; not a runtime fallback.
+              base='https://api01.nve.no/hydrology/forecast/'+kind+'/v1.0.8/api/'
+              print('Source',kind,day,base)
               try:
                   data=json.loads(fetch(base+'Warning/1/'+day+'/'+day,'application/json'))
                   if not isinstance(data,list): raise ValueError('Expected warning array')
