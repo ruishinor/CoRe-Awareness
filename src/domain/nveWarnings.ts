@@ -8,13 +8,13 @@ const MAX_BYTES=4*1024*1024,MAX_REPORTS=1000;
 export type NveWarning={sourceId:string;reportId:string;eventId:string;version:number;title:string;summary:string;municipalityIds:string[];areaDescription:string|null;level:number;status:'reported hazard warning';publishedRaw:string|null;publishedAt:number|null;validFromRaw:string|null;validToRaw:string|null;retrievedAt:number;observedAt:null;geometry:null;precision:'municipality reference only'|'description only'|'unknown';originalUrl:string;attribution:string;license:'NLOD'};
 export type WarningSnapshot={source:WarningSource;retrievedAt:number;sourceUrl:string;reports:NveWarning[];excludedNonActual:number;sourceStatus:'retrieved';limitations:string};
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Malformed NVE warning.');return v as Record<string,unknown>;};
-const id=(v:unknown):number=>{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<1)throw Error('Invalid NVE warning ID or version.');return v;};
+const id=(v:unknown):number=>{const n=typeof v==='string'&&/^[0-9]+$/.test(v)?Number(v):v;if(typeof n!=='number'||!Number.isSafeInteger(n)||n<1)throw Error('Invalid NVE warning ID or version.');return n;};
 function text(v:unknown,max=20000):string|null{if(v===null||v===undefined)return null;if(typeof v!=='string'||v.length>max)throw Error('Invalid NVE warning text.');return v.trim()||null;}
 function timestamp(v:string|null):number|null{if(!v||!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v))return null;const t=Date.parse(v);return Number.isFinite(t)?t:null;}
 export function warningUrl(source:WarningSource,day:string):URL{
  if(source!=='flood'&&source!=='landslide')throw Error('Unsupported NVE source.');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)throw Error('Invalid warning date.');
- return new URL('https://api01.nve.no/hydrology/forecast/'+source+'/v1.0.10/Warning/1/'+day+'/'+day);
+ return new URL('https://api01.nve.no/hydrology/forecast/'+source+'/v1.0.8/api/Warning/1/'+day+'/'+day);
 }
 export function parseNveWarnings(source:WarningSource,raw:unknown,day:string,retrievedAt:number):WarningSnapshot{
  const sourceUrl=warningUrl(source,day).href;
