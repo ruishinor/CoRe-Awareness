@@ -1,0 +1,62 @@
+name: Qualify NVE complete warning route
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize]
+    paths: ['.github/workflows/qualify-nve-warning-content.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-probe:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'feat/ca-a09-4-nve-warning-candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe documented JSON and CAP endpoints (no workspace data)
+        run: |
+          python3 - <<'PY'
+          import datetime, json, urllib.parse, urllib.request, urllib.error, xml.etree.ElementTree as ET
+          from zoneinfo import ZoneInfo
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          day=datetime.datetime.now(ZoneInfo('Europe/Oslo')).date().isoformat()
+          def fetch(url,accept):
+              req=urllib.request.Request(url,headers={'Accept':accept,'User-Agent':'CoRe-Awareness/source-qualification (github.com/ruishinor/CoRe-Awareness)'})
+              with opener.open(req,timeout=15) as res:
+                  body=res.read(4*1024*1024+1)
+                  if len(body)>4*1024*1024: raise ValueError('Response exceeds bound')
+                  print(json.dumps({'http':res.status,'bytes':len(body),'content_type':res.headers.get('Content-Type')}))
+                  return body
+          def xml(body):
+              if b'<!DOCTYPE' in body.upper() or b'<!ENTITY' in body.upper(): raise ValueError('Unexpected DTD')
+              return ET.fromstring(body)
+          failures=0
+          for kind in ('flood','landslide'):
+              base='https://api01.nve.no/hydrology/forecast/'+kind+'/v1.0.10/'
+              print('Source',kind,day)
+              try:
+                  data=json.loads(fetch(base+'Warning/1/'+day+'/'+day,'application/json'))
+                  if not isinstance(data,list): raise ValueError('Expected warning array')
+                  print(json.dumps({'json_warning_count':len(data),'sample':[ {k:x.get(k) for k in ('Id','MasterId','EventId','Version','CapStatus','ActivityLevel','ValidFrom','ValidTo')} for x in data[:3]],'sample_fields':sorted(data[0]) if data else []}))
+              except Exception as exc:
+                  failures+=1
+                  print('JSON probe failed',str(exc)[:350])
+              try:
+                  feed=xml(fetch(base+'CAP/Feed/'+day+'/'+day+'/','application/rss+xml, application/xml, text/xml'))
+                  ids=[(i.text or '').strip() for i in feed.findall('.//{*}item/{*}guid')]
+                  print(json.dumps({'cap_feed_item_count':len(ids)}))
+                  if ids:
+                      guid=ids[0]
+                      if not guid or len(guid)>256: raise ValueError('Invalid GUID length')
+                      cap=xml(fetch(base+'CAP/Id/'+urllib.parse.quote(guid,safe=''),'application/xml, text/xml'))
+                      if cap.tag.rsplit('}',1)[-1]!='alert': raise ValueError('Expected CAP alert')
+                      fields={k:cap.findtext('{*}'+k) for k in ('identifier','sent','status','msgType','scope','references')}
+                      infos=[{'language':i.findtext('{*}language'),'fields':sorted({c.tag.rsplit('}',1)[-1] for c in i}),'polygon_count':len(i.findall('.//{*}polygon'))} for i in cap.findall('{*}info')]
+                      print(json.dumps({'cap_metadata':fields,'info':infos},ensure_ascii=False))
+              except Exception as exc:
+                  failures+=1
+                  print('CAP probe failed',str(exc)[:350])
+          if failures: raise SystemExit(1)
+          PY
